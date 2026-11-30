@@ -199,7 +199,9 @@ description = "Syncs stacks/management/config/komodo from the repo"
 tags = []
 
 [resource_sync.config]
-linked_repo = "infrastructure"
+repo = "heldertheking/infrastructure"
+branch = "master"
+git_account = "heldertheking"
 resource_path = ["stacks/management/config/komodo"]
 managed = false
 delete = false
