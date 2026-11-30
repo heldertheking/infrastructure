@@ -35,7 +35,7 @@ Used by every stack. Defaults are in [`stacks/.env.example`](../stacks/.env.exam
 | `DOMAIN` | *(yours)* | base domain; every public hostname is `<name>.$DOMAIN` |
 | `TAILSCALE_IP` | *(host's tailnet IPv4)* | private ports are bound to this address only (`tailscale ip -4`) |
 
-> **Guards:** each `compose.yaml` starts with an `x-required` block that makes Compose refuse to start when a variable it needs is missing or empty (`APPDATA`, `STORAGE`, `LOGGING`, `BACKUPS`, `TAILSCALE_IP`, `DOMAIN`, `CF_TUNNEL_TOKEN`, plus the secrets). Without it, an empty `APPDATA` makes Docker create `/medialab/...` **as root** at the filesystem root and start the app on empty data, and an empty `TAILSCALE_IP` publishes private ports on `0.0.0.0`; that happened once, when stacks were deployed before their variables existed. The guard only catches *missing or empty* values: a **misspelled** Komodo Variable still arrives as the literal `[[NAME]]`, so check a deployed container with `docker inspect`. When you use a new global variable in a compose file, add it to that file's `x-required` block. `TZ`, `PUID`/`PGID` and the optional Homepage keys are deliberately unguarded (empty is harmless).
+> An empty `APPDATA`/`STORAGE`/`TAILSCALE_IP` is **not** rejected by Compose (only the secrets use `${VAR:?}`). Docker then creates `/medialab/...` **as root** at the filesystem root, starts the app on empty data and publishes ports on `0.0.0.0`. This happened once, when stacks were deployed before their variables existed: create the Variables first and check a deployed container with `docker inspect`.
 
 ## Per-stack variables
 

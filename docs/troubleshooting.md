@@ -27,7 +27,7 @@ for c in $(docker ps -q); do docker inspect $c --format '{{.Name}} {{range .Conf
 
 ### Containers mount `/medialab/...`, n8n/Seerr crash with `EACCES`, ports open on `0.0.0.0`
 
-The stack was deployed while `APPDATA`/`TAILSCALE_IP` were empty (before the `x-required` guards existed; today Compose refuses with `required variable APPDATA is missing a value`). Docker created root-owned empty directories at `/`. Stop the stack, create the Variables, redeploy, then `rm -r /medialab /automation` (they only contain empty folders: check with `ls -R` first). Your real data in `/srv/appdata` is untouched.
+The stack was deployed while `APPDATA`/`TAILSCALE_IP` were empty. Docker created root-owned empty directories at `/`. Stop the stack, create the Variables, redeploy, then `rm -r /medialab /automation` (they only contain empty folders: check with `ls -R` first). Your real data in `/srv/appdata` is untouched.
 
 ### The sync wants to erase every stack's environment
 

@@ -35,7 +35,7 @@ Copy the shape of an existing service in the same stack. Every service should ha
 | Logging | stdout/stderr only; **no log files on the host**. Alloy ships it |
 | Networks | its stack network; add `public-net` **only** if Traefik must reach it or another stack must |
 | Ports | none, unless private: `${TAILSCALE_IP}:<port>:<container-port>` (range `10000–10050`) |
-| Required variables | list every must-have variable (paths, `TAILSCALE_IP`, `DOMAIN`, tokens) in the file's top-level `x-required:` block as `name: "${NAME:?NAME is not set (hint)}"`; secrets used in a service can also use `${NAME:?message}` inline |
+| Secrets | `${NAME}` from Variables; for must-have ones use `${NAME:?message}` so Compose refuses to start without them |
 | Healthcheck | a **local** check (`curl localhost`), never one that depends on an external service: Traefik skips unhealthy containers |
 
 ### Exposing it publicly through Traefik
@@ -86,7 +86,7 @@ and keep the service off `public-net`.
    server = "homelab"
    linked_repo = "infrastructure"
    run_directory = "stacks/<name>"
-   file_paths = ["compose.yaml"]   # compose.yaml starts with an x-required block, see the checklist above
+   file_paths = ["compose.yaml"]
    environment = """
    APPDATA=[[APPDATA]]
    STORAGE=[[STORAGE]]
