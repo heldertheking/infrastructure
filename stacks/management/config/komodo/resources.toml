@@ -2,11 +2,36 @@
 # EXCEPT `management` (Komodo itself is started by scripts/bootstrap.sh and is
 # deliberately not declared here, so Komodo never touches its own stack).
 #
-# Environment variables are NOT declared here: paste the global block
-# (stacks/.env.example) plus the stack's own .env.example into each stack's
-# "Environment" field in Komodo. Fields omitted from this file are left as-is.
+# Environment: every stack declares its variables as [[NAME]] references. The
+# values live in Komodo (Settings -> Variables), never in git:
+#   - APPDATA, STORAGE, LOGGING, BACKUPS, TZ are declared below as plain variables;
+#   - DOMAIN, TAILSCALE_IP and every secret are created once in the Komodo UI
+#     (secrets flagged "secret"). See stacks/management/README.md.
+# Because the environment is declared, executing the sync is safe.
 #
 # Keep the sync itself non-destructive: delete = false, managed = false.
+
+# Non-secret globals (shared by all stacks). DOMAIN, TAILSCALE_IP and secrets are
+# created in the Komodo UI instead.
+[[variable]]
+name = "APPDATA"
+value = "/srv/appdata"
+
+[[variable]]
+name = "STORAGE"
+value = "/mnt/storage"
+
+[[variable]]
+name = "LOGGING"
+value = "/var/log"
+
+[[variable]]
+name = "BACKUPS"
+value = "/mnt/storage/backups"
+
+[[variable]]
+name = "TZ"
+value = "Europe/Zurich"
 
 [[server]]
 name = "homelab"
@@ -47,6 +72,17 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/ingress"
 file_paths = ["compose.yaml"]
+environment = """
+APPDATA=[[APPDATA]]
+STORAGE=[[STORAGE]]
+LOGGING=[[LOGGING]]
+BACKUPS=[[BACKUPS]]
+TZ=[[TZ]]
+DOMAIN=[[DOMAIN]]
+TAILSCALE_IP=[[TAILSCALE_IP]]
+
+CF_TUNNEL_TOKEN=[[CF_TUNNEL_TOKEN]]
+"""
 webhook_enabled = true
 poll_for_updates = true
 auto_update = false
@@ -63,6 +99,35 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/monitoring"
 file_paths = ["compose.yaml"]
+environment = """
+APPDATA=[[APPDATA]]
+STORAGE=[[STORAGE]]
+LOGGING=[[LOGGING]]
+BACKUPS=[[BACKUPS]]
+TZ=[[TZ]]
+DOMAIN=[[DOMAIN]]
+TAILSCALE_IP=[[TAILSCALE_IP]]
+
+HC_PING_UUID=[[HC_PING_UUID]]
+GF_ADMIN_USER=admin
+GF_ADMIN_PASSWORD=[[GF_ADMIN_PASSWORD]]
+HOMEPAGE_VAR_JELLYFIN_KEY=[[HOMEPAGE_VAR_JELLYFIN_KEY]]
+HOMEPAGE_VAR_SEERR_KEY=[[HOMEPAGE_VAR_SEERR_KEY]]
+HOMEPAGE_VAR_PROWLARR_KEY=[[HOMEPAGE_VAR_PROWLARR_KEY]]
+HOMEPAGE_VAR_SABNZBD_KEY=[[HOMEPAGE_VAR_SABNZBD_KEY]]
+HOMEPAGE_VAR_RADARR_KEY=[[HOMEPAGE_VAR_RADARR_KEY]]
+HOMEPAGE_VAR_SONARR_KEY=[[HOMEPAGE_VAR_SONARR_KEY]]
+HOMEPAGE_VAR_BAZARR_KEY=[[HOMEPAGE_VAR_BAZARR_KEY]]
+HOMEPAGE_VAR_CLOUDFLARED_ACCOUNT_ID=[[HOMEPAGE_VAR_CLOUDFLARED_ACCOUNT_ID]]
+HOMEPAGE_VAR_CLOUDFLARED_TUNNEL_ID=[[HOMEPAGE_VAR_CLOUDFLARED_TUNNEL_ID]]
+HOMEPAGE_VAR_CLOUDFLARED_KEY=[[HOMEPAGE_VAR_CLOUDFLARED_KEY]]
+HOMEPAGE_VAR_TAILSCALE_DEVICE_ID=[[HOMEPAGE_VAR_TAILSCALE_DEVICE_ID]]
+HOMEPAGE_VAR_TAILSCALE_KEY=[[HOMEPAGE_VAR_TAILSCALE_KEY]]
+HOMEPAGE_VAR_PELICAN_KEY=[[HOMEPAGE_VAR_PELICAN_KEY]]
+HOMEPAGE_VAR_ALLOCATIONS_USER=[[HOMEPAGE_VAR_ALLOCATIONS_USER]]
+HOMEPAGE_VAR_ALLOCATIONS_PASS=[[HOMEPAGE_VAR_ALLOCATIONS_PASS]]
+HOMEPAGE_VAR_VPS_GLANCES_URL=[[HOMEPAGE_VAR_VPS_GLANCES_URL]]
+"""
 webhook_enabled = true
 poll_for_updates = true
 auto_update = true
@@ -79,6 +144,18 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/medialab"
 file_paths = ["compose.yaml"]
+environment = """
+APPDATA=[[APPDATA]]
+STORAGE=[[STORAGE]]
+LOGGING=[[LOGGING]]
+BACKUPS=[[BACKUPS]]
+TZ=[[TZ]]
+DOMAIN=[[DOMAIN]]
+TAILSCALE_IP=[[TAILSCALE_IP]]
+
+PUID=911
+PGID=911
+"""
 webhook_enabled = true
 poll_for_updates = true
 auto_update = true
@@ -95,6 +172,15 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/automation"
 file_paths = ["compose.yaml"]
+environment = """
+APPDATA=[[APPDATA]]
+STORAGE=[[STORAGE]]
+LOGGING=[[LOGGING]]
+BACKUPS=[[BACKUPS]]
+TZ=[[TZ]]
+DOMAIN=[[DOMAIN]]
+TAILSCALE_IP=[[TAILSCALE_IP]]
+"""
 webhook_enabled = true
 poll_for_updates = true
 auto_update = true
@@ -111,6 +197,18 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/pelican"
 file_paths = ["compose.yaml"]
+environment = """
+APPDATA=[[APPDATA]]
+STORAGE=[[STORAGE]]
+LOGGING=[[LOGGING]]
+BACKUPS=[[BACKUPS]]
+TZ=[[TZ]]
+DOMAIN=[[DOMAIN]]
+TAILSCALE_IP=[[TAILSCALE_IP]]
+
+PELICAN_DB_ROOT_PASSWORD=[[PELICAN_DB_ROOT_PASSWORD]]
+PELICAN_DB_PASSWORD=[[PELICAN_DB_PASSWORD]]
+"""
 webhook_enabled = true
 poll_for_updates = true
 auto_update = true

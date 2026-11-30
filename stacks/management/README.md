@@ -33,12 +33,11 @@ sudo -E ./scripts/bootstrap.sh
 1. Open `http://<tailscale-ip>:9120` and log in with the printed admin credentials.
 2. Create **one** Resource Sync: *Syncs → New* → name `homelab-sync`, git provider `github.com`, repo `heldertheking/infrastructure`, branch `master`, resource path `stacks/management/config/komodo`. Open it and **Execute** the pending changes after reviewing the diff.
    It creates the server `homelab` (the Periphery already connects as `homelab`), the repo `infrastructure`, and the stacks `ingress`, `monitoring`, `medialab`, `automation` and `pelican`. `management` is deliberately not declared.
-3. For each stack, open *Config → Environment* and paste the global block ([`../.env.example`](../.env.example)) followed by that stack's `.env.example`, with real values. Generate passwords with `openssl rand -hex 24`. Komodo writes this to the stack's `.env` before `docker compose up`.
-   *(Komodo Variables, `[[NAME]]`, can hold the global values once instead of repeating them in every stack.)*
+3. Create the values the sync references, once, in *Settings → Variables*: `DOMAIN`, `TAILSCALE_IP` and every secret (flag them *secret*): `CF_TUNNEL_TOKEN`, `GF_ADMIN_PASSWORD`, `HC_PING_UUID` (may be empty), `PELICAN_DB_ROOT_PASSWORD`, `PELICAN_DB_PASSWORD`, and all `HOMEPAGE_VAR_*` listed in [`stacks/monitoring/.env.example`](../monitoring/.env.example). `APPDATA`, `STORAGE`, `LOGGING`, `BACKUPS` and `TZ` are declared by the sync itself. Each stack's `environment` in `resources.toml` lists `NAME=[[NAME]]` lines, which Komodo resolves into the stack's `.env` on deploy. Do this **before** executing the sync.
 4. Deploy `ingress` first, then the rest.
 5. Optional, for instant updates: add the webhook URLs shown on the sync, repo and stacks to GitHub (*Settings → Webhooks*). Without them, pull and deploy from the UI.
 
-If a diff in step 2 lists the `environment` field of a stack as changing, don't execute: omitted fields should stay untouched, so tell me and we'll adjust the file.
+The `environment` of each stack is part of the sync, so a stack's environment can only be changed in `resources.toml` and the Variables, not by editing it in the stack's UI (the next sync would revert it). Review the sync diff before executing: it must show `[[NAME]]` references, never secret values.
 
 ### Updates
 
