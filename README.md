@@ -1,148 +1,105 @@
 # Homelab Infrastructure
 
-A Docker Compose-based homelab split into independent, purpose-built stacks. All stacks connect through a shared `public-net` Docker network and are exposed via a centralised Traefik reverse proxy with a Cloudflare Tunnel for external access.
-
----
-
-## Architecture Overview
+A single-host homelab described entirely as code: six Docker Compose stacks, deployed and kept up to date by [Komodo](https://komo.do) straight from this repository. Public access goes through a Cloudflare Tunnel and Traefik; everything private is reachable only over Tailscale.
 
 ```mermaid
-flowchart TD
-    Internet(["Internet"]) --> CF["Cloudflare Tunnel<br/>(cloudflared)"]
-    CF --> Traefik["Traefik<br/>(reverse proxy, HTTP :80)"]
+flowchart LR
+    classDef ext fill:#e8eefc,stroke:#4c6fd1,color:#102040
+    classDef edge fill:#fff3d6,stroke:#d19a1f,color:#3a2a00
+    classDef app fill:#e3f6e8,stroke:#2f9e57,color:#0b3b1d
+    classDef obs fill:#f1e6fb,stroke:#8a4fd0,color:#2a1245
+    classDef mgmt fill:#fde6e6,stroke:#d04f4f,color:#451212
 
-    subgraph publicnet["public-net (external Docker network)"]
-        Homepage["Homepage<br/>homepage.$DOMAIN"]
-        Uptime["Uptime Kuma<br/>uptime.$DOMAIN"]
-        Komodo["Komodo<br/>:9120"]
-        Grafana["Grafana<br/>analytics.$DOMAIN"]
-        N8N["n8n<br/>automation.$DOMAIN"]
-        Jellyfin["Jellyfin<br/>watch.$DOMAIN"]
-        Seerr["Seerr<br/>media.$DOMAIN"]
-        Panel["Pelican Panel<br/>pelican.$DOMAIN"]
-        Wings["Pelican Wings<br/>wings.$DOMAIN"]
-    end
-
-    Traefik --> Homepage
-    Traefik --> Uptime
-    Traefik --> Komodo
-    Traefik --> Grafana
-    Traefik --> N8N
-    Traefik --> Jellyfin
-    Traefik --> Seerr
-    Traefik --> Panel
-    Traefik --> Wings
+    users(["Users"]):::ext --> cf["Cloudflare Tunnel"]:::edge --> traefik["Traefik"]:::edge
+    traefik --> apps["medialab · automation · pelican"]:::app
+    traefik --> obs["monitoring<br/>Homepage · Grafana · Kuma"]:::obs
+    me(["You"]):::ext -- "Tailscale" --> komodo["Komodo"]:::mgmt
+    git[("GitHub")]:::ext --> komodo
+    komodo -- "deploys" --> traefik & apps & obs
 ```
-
-> `$DOMAIN` refers to the `DOMAIN` variable configured per stack — see each stack's Configuration Variables table.
-
----
 
 ## Stacks
 
-| Stack | Services | README |
-|-------|----------|--------|
-| [`ingress`](stacks/ingress/) | Traefik, Cloudflared, docker-socket-proxy | [→](stacks/ingress/README.md) |
-| [`management`](stacks/management/) | Komodo (Core, Periphery, MongoDB) | [→](stacks/management/README.md) |
-| [`monitoring`](stacks/monitoring/) | Homepage, Uptime Kuma, Grafana, Loki, Alloy, docker-socket-proxy | [→](stacks/monitoring/README.md) |
-| [`medialab`](stacks/medialab/) | Jellyfin, Seerr, Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd | [→](stacks/medialab/README.md) |
-| [`automation`](stacks/automation/) | n8n, Ollama, docker-socket-proxy | [→](stacks/automation/README.md) |
-| [`pelican`](stacks/pelican/) | Pelican panel + wings, MariaDB, Redis | [→](stacks/pelican/README.md) |
+| Stack | Services | Docs |
+|-------|----------|------|
+| [`ingress`](stacks/ingress/) | Traefik, cloudflared, docker-socket-proxy | [README](stacks/ingress/README.md) |
+| [`management`](stacks/management/) | Komodo (Core, Periphery, MongoDB) | [README](stacks/management/README.md) |
+| [`monitoring`](stacks/monitoring/) | Homepage, Uptime Kuma, Grafana, Loki, Prometheus, Alloy, docker-socket-proxy | [README](stacks/monitoring/README.md) |
+| [`medialab`](stacks/medialab/) | Jellyfin, Seerr, Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd | [README](stacks/medialab/README.md) |
+| [`automation`](stacks/automation/) | n8n, Ollama, docker-socket-proxy | [README](stacks/automation/README.md) |
+| [`pelican`](stacks/pelican/) | Pelican panel + wings, MariaDB, Redis | [README](stacks/pelican/README.md) |
 
----
+## Principles
 
-## Network Topology
+- **Everything in git.** Compose files and service configuration (Traefik, Loki, Alloy, Prometheus, Grafana dashboards, Homepage) live in `stacks/<stack>/`. State lives in `/srv/appdata`, bulk data in `/mnt/storage`.
+- **No secrets in git.** Values and secrets are Komodo Variables; stacks reference them as `[[NAME]]`.
+- **One logging path.** Container stdout → Alloy → Loki → Grafana. No app writes log files.
+- **Private by default.** Only Traefik's port 80 is published. Private ports bind to the Tailscale IP.
+- **Komodo manages everything except itself.** The `management` stack is started by hand, so it can never restart itself.
 
-| Network | Type | Purpose |
-|---------|------|---------|
-| `public-net` | External (shared) | Cross-stack connectivity; Traefik discovers containers here |
-| `ingress-net` | Internal bridge | Traefik ↔ docker-socket-proxy (isolated) |
-| `management-net` | Bridge | Komodo Core ↔ Periphery ↔ MongoDB |
-| `monitoring-net` | Bridge | Monitoring-stack internal services (incl. Loki, Alloy, Grafana) |
-| `media-net` | Bridge | Media-stack internal services |
-| `automation-net` | Bridge | Automation-stack internal services |
-| `pelican-net` | Bridge | Pelican-stack internal services |
+## Documentation
 
-> **Note:** `public-net` must be created before starting any stack:
-> ```bash
-> docker network create public-net
-> ```
+| | |
+|---|---|
+| [Architecture](docs/architecture.md) | system, network, request, observability, deployment and storage diagrams |
+| [Komodo & GitOps](docs/komodo.md) | bootstrap, sync, day-to-day workflow, recovery |
+| [Configuration](docs/configuration.md) | every variable, Komodo Variable, path, port and config file |
+| [Security](docs/security.md) | exposure map, hardening, open to-dos |
+| [Stack & service conventions](docs/stack-and-service-definition.md) | how to add a service or a stack |
+| [Troubleshooting](docs/troubleshooting.md) | real incidents and their fixes |
 
----
+## Quick start
 
-## Port Allocation
-
-| Range | Purpose | Access |
-|-------|---------|--------|
-| `80` | Traefik HTTP entrypoint | Public, via Cloudflare Tunnel |
-| `${TAILSCALE_IP}:81` | Traefik dashboard | Tailscale only |
-| `${TAILSCALE_IP}:10000–10050` | Reserved for internal/private services (operational back-ends with no built-in auth) | Tailscale only — bound to the host's Tailscale IP |
-
-Services in the `10000–10050` range are back-office tools (e.g. Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd in the `medialab` stack — see [`stacks/medialab/README.md`](stacks/medialab/README.md)) that must never be reachable from the public internet. This range is reserved so any future private service has a predictable, non-conflicting port to bind to.
-
-> **Enforcement:** these ports are published as `${TAILSCALE_IP}:<port>:<container-port>` (set `TAILSCALE_IP` in `stacks/.env`, from `tailscale ip -4`), so they are reachable from the tailnet only — never from the LAN or internet. Start Tailscale before the stacks, otherwise Docker cannot bind the address. Private services are also kept off `public-net`.
-
----
-
-## Deferred Recommendations
-
-The infrastructure audit in [RECOMMENDATIONS.md](RECOMMENDATIONS.md) identified an item that is intentionally **not** being implemented right now:
-
-| Item | Recommendation | Why deferred |
-|------|-----------------|---------------|
-| Secrets Manager | [REC-02](RECOMMENDATIONS.md#rec-02-implement-a-secrets-manager) | Secrets stay in gitignored `.env` files on disk for now. Revisit if the host becomes shared/multi-tenant or compliance requirements change. |
-
-All other recommendations are tracked as issues in the GitHub repository.
-
----
-
-## Storage Layout
-
-| Type | Host Path | Purpose |
-|------|-----------|---------|
-| SSD (OS) | `/srv/appdata` | App config, databases, certificates |
-| HDD | `/mnt/storage` | Media, backups, game server assets |
-
-Paths come from the global `stacks/.env`:
-- `APPDATA` → app config/state, stored per stack as `$APPDATA/<stack>/<service>`
-- `STORAGE` → bulk data (media, downloads), e.g. `$STORAGE/media`, `$STORAGE/medialab/downloads`
-- `LOGGING` → host log directory, mounted read-only into Alloy only
-- `BACKUPS` → backup target
-
-Logging is centralised: containers log to stdout/stderr, and Alloy ships everything to Loki (see [monitoring](stacks/monitoring/README.md#logging-policy)).
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Docker + Docker Compose v2
-- `make` (standard on Linux/macOS)
-- A domain managed through Cloudflare
-
-### 1. Create the shared network
+Prerequisites: a Linux host with Docker + Compose v2, git, openssl and [Tailscale](https://tailscale.com); a domain on Cloudflare with a tunnel token.
 
 ```bash
-docker network create public-net
-```
-
-### 2. Bootstrap (once, on the server)
-
-Needs Docker + Compose v2, git, openssl and Tailscale. This clones the repo to `/etc/komodo/repos/infrastructure`, creates the gitignored `.env` files Komodo itself needs (with random secrets), prepares data directories and starts the `management` stack:
-
-```bash
+# 1. on the server, once: clone, create Komodo's secrets, prepare data dirs, start Komodo
 export DOMAIN=example.com            # TAILSCALE_IP is detected from `tailscale ip -4`
-sudo -E ./scripts/bootstrap.sh       # or curl the script from GitHub and pipe it to `sudo -E bash`
+sudo -E ./scripts/bootstrap.sh
 ```
 
-### 3. Let Komodo take over
+```text
+# 2. in Komodo (http://<tailscale-ip>:9120)
+   a. Settings → Variables: create the variables listed in docs/configuration.md
+   b. Syncs → New "homelab-sync" on stacks/management/config/komodo → review diff → Execute
+   c. Deploy ingress, then monitoring, medialab, automation, pelican
+```
 
-Komodo is reachable at `http://<tailscale-ip>:9120` (and `https://management.<domain>` once ingress is up). Create one Resource Sync pointing at `stacks/management/config/komodo`; it declares the server, this repo and every stack except `management`. Paste each stack's environment variables (from its `.env.example`) into the stack's Environment field in Komodo. Details: [management README](stacks/management/README.md).
+Full walkthrough: [docs/komodo.md](docs/komodo.md#first-time-setup-new-host).
 
-### Useful commands (without Komodo)
+### Without Komodo
+
+Each stack is a plain Compose project. With `stacks/.env` and `stacks/<name>/.env` created from the `.env.example` files:
 
 ```bash
-docker compose -f stacks/<name>/compose.yaml --env-file stacks/.env --env-file stacks/<name>/.env up -d
-docker compose -f stacks/<name>/compose.yaml --env-file stacks/.env --env-file stacks/<name>/.env logs -f
+docker compose -f stacks/<name>/compose.yaml \
+  --env-file stacks/.env --env-file stacks/<name>/.env up -d
 ```
+
+## Network topology
+
+| Network | Purpose |
+|---------|---------|
+| `public-net` (external) | everything Traefik routes to, cloudflared, Komodo Core, Alloy |
+| `ingress-net` | Traefik ↔ docker-socket-proxy |
+| `management-net` | Komodo Core ↔ Periphery ↔ MongoDB |
+| `monitoring-net` · `media-net` · `automation-net` · `pelican-net` | stack internals |
+
+`public-net` is created by `scripts/bootstrap.sh`. Details and diagram: [architecture](docs/architecture.md#2-networks).
+
+## Ports
+
+| Binding | Service | Access |
+|---------|---------|--------|
+| `80` | Traefik | public, via Cloudflare Tunnel |
+| `${TAILSCALE_IP}:81` | Traefik dashboard | tailnet only |
+| `${TAILSCALE_IP}:9120` | Komodo | tailnet only |
+| `${TAILSCALE_IP}:10000–10050` | private services (Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd, …) | tailnet only |
+
+## Storage
+
+| Type | Path | Purpose |
+|------|------|---------|
+| SSD (OS) | `/srv/appdata` (`$APPDATA`) | app config, databases, `$APPDATA/<stack>/<service>` |
+| HDD | `/mnt/storage` (`$STORAGE`) | media library, downloads, backups |
+| Host logs | `/var/log` (`$LOGGING`) | read-only, Alloy only |

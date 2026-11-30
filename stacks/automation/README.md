@@ -24,13 +24,13 @@ n8n and Ollama log to stdout/stderr only; Alloy (monitoring stack) ships them to
 
 ## Prerequisites
 
-- `public-net` must exist: `docker network create public-net`
+- `public-net` exists (created by `scripts/bootstrap.sh`)
 - Sufficient RAM: n8n is capped at 1.5 GB, Ollama at 3.5 GB — ensure at least 6 GB free
 - If running GPU-accelerated Ollama, add the appropriate `deploy.resources.reservations.devices` block
 
 ## Setup
 
-Deployed by Komodo (see [management](../management/README.md)). In the stack's **Environment** field in Komodo, paste the global block from [`../.env.example`](../.env.example) followed by this stack's [`.env.example`](.env.example) and fill in the values.
+Deployed by Komodo (see [Komodo & GitOps](../../docs/komodo.md)). The stack's `environment` is declared in [`resources.toml`](../management/config/komodo/resources.toml) as `NAME=[[NAME]]` lines; the values are Komodo Variables (list: [configuration](../../docs/configuration.md#komodo-variables)). Never edit the Environment field in the Komodo UI.
 
 Without Komodo, from the repo checkout:
 

@@ -18,30 +18,52 @@ Dashboard, uptime tracking, and log aggregation/visualisation (Loki + Alloy + Gr
 
 ```mermaid
 flowchart LR
-    Homepage["homepage"] -->|"public-net → homepage.$DOMAIN"| Traefik["Traefik"]
-    Homepage -->|"read-only"| Storage[("$STORAGE<br/>disk widget")]
+    classDef src fill:#e3f6e8,stroke:#2f9e57,color:#0b3b1d
+    classDef agent fill:#f1e6fb,stroke:#8a4fd0,color:#2a1245
+    classDef store fill:#fff3d6,stroke:#d19a1f,color:#3a2a00
+    classDef ui fill:#e8eefc,stroke:#4c6fd1,color:#102040
 
-    UptimeKuma["uptime-kuma"] -->|"public-net → uptime.$DOMAIN"| Traefik
-    UptimeKuma -->|ping| Healthchecks["Healthchecks.io<br/>HC_PING_UUID"]
+    subgraph collect["Collect"]
+        direction TB
+        docker["docker-proxy-monitoring<br/>(read-only Docker API)"]:::agent
+        hostlogs[("$LOGGING<br/>host logs, read-only")]:::src
+        node["host metrics<br/>(node exporter in Alloy)"]:::src
+        traefik["Traefik :8080<br/>(public-net)"]:::src
+    end
 
-    Alloy["alloy"] -->|"push logs"| Loki["loki :3100"]
-    Alloy -->|"container discovery"| DockerProxy["docker-proxy-monitoring"]
-    Alloy -->|"read-only"| HostLogs[("$LOGGING")]
-    DockerProxy -.-> Socket[("Docker socket")]
+    alloy{{"alloy"}}:::agent
+    loki[("loki")]:::store
+    prom[("prometheus")]:::store
 
-    Grafana["grafana"] -->|"query"| Loki
-    Grafana -->|"public-net → analytics.$DOMAIN"| Traefik
+    subgraph view["View (via Traefik)"]
+        direction TB
+        grafana["grafana<br/>analytics.$DOMAIN"]:::ui
+        homepage["homepage<br/>homepage.$DOMAIN"]:::ui
+        kuma["uptime-kuma<br/>uptime.$DOMAIN"]:::ui
+    end
+
+    docker --> alloy
+    hostlogs --> alloy
+    node --> alloy
+    traefik --> alloy
+    alloy -- "logs" --> loki
+    alloy -- "remote_write" --> prom
+    loki --> grafana
+    prom --> grafana
+    kuma -. "dead-man ping (optional)" .-> hc["healthchecks.io"]
+    style collect fill:transparent,stroke:#8a8f98,stroke-dasharray:4 3
+    style view fill:transparent,stroke:#8a8f98,stroke-dasharray:4 3
 ```
 
 ## Prerequisites
 
-- `public-net` must exist: `docker network create public-net`
-- `HC_PING_UUID` is a [Healthchecks.io](https://healthchecks.io) check UUID used as a dead-man's switch for Uptime Kuma
-- Homepage widget secrets (`HOMEPAGE_VAR_*`) must be set in `stacks/monitoring/.env`
+- `public-net` exists (created by `scripts/bootstrap.sh`)
+- `HC_PING_UUID` (optional, may be empty) is a [Healthchecks.io](https://healthchecks.io) check UUID: Uptime Kuma pings it as a dead-man's switch while healthy. Its healthcheck itself is local, so a wrong UUID cannot make the container unhealthy
+- Homepage widget secrets (`HOMEPAGE_VAR_*`) exist as Komodo Variables
 
 ## Setup
 
-Deployed by Komodo (see [management](../management/README.md)). In the stack's **Environment** field in Komodo, paste the global block from [`../.env.example`](../.env.example) followed by this stack's [`.env.example`](.env.example) and fill in the values (generate passwords with `openssl rand -hex 24`).
+Deployed by Komodo (see [Komodo & GitOps](../../docs/komodo.md)). The stack's `environment` is declared in [`resources.toml`](../management/config/komodo/resources.toml) as `NAME=[[NAME]]` lines; the values are Komodo Variables (list: [configuration](../../docs/configuration.md#komodo-variables)). Never edit the Environment field in the Komodo UI.
 
 Without Komodo, from the repo checkout:
 
@@ -85,7 +107,7 @@ Loki, Alloy and the socket proxy are internal to `monitoring-net` and publish no
 |------|---------|-------|
 | `80` (via Traefik) | Homepage, Uptime Kuma, Grafana | Public via `homepage.`, `uptime.`, `analytics.$DOMAIN` |
 
-See [README.md → Port Allocation](../../README.md#port-allocation) for the homelab-wide `10000–10050` range.
+See [configuration → Ports](../../docs/configuration.md#ports) for the homelab-wide `10000–10050` range.
 
 ## Logging policy
 

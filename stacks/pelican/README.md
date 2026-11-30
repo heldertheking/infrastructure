@@ -6,10 +6,10 @@ Game server management panel powered by [Pelican](https://pelican.dev) (a Pterod
 
 | Service | Image | Purpose |
 |---------|-------|---------|
-| `panel` | `ghcr.io/pelican-dev/panel:latest` | Web UI for managing game servers |
+| `panel` | `ghcr.io/pelican/panel:latest` | Web UI for managing game servers |
 | `database` | `mariadb:11` | Persistent storage for panel data |
 | `redis` | `redis:7-alpine` | Session cache and queue backend for the panel |
-| `wings` | `ghcr.io/pelican-dev/wings:latest` | Daemon that runs and manages the actual game server containers |
+| `wings` | `ghcr.io/pelican/wings:latest` | Daemon that runs and manages the actual game server containers |
 
 ### Interactions
 
@@ -28,13 +28,13 @@ Wings requires access to `/var/run/docker.sock`, `/var/lib/docker/volumes`, and 
 
 ## Prerequisites
 
-- `public-net` must exist: `docker network create public-net`
+- `public-net` exists (created by `scripts/bootstrap.sh`)
 - Wings configuration at `/etc/pelican/config.yml` (created via the panel node setup wizard on first run)
-- Strong, unique passwords for `PELICAN_DB_ROOT_PASSWORD` and `PELICAN_DB_PASSWORD`
+- `PELICAN_DB_ROOT_PASSWORD` / `PELICAN_DB_PASSWORD` must be the **existing** passwords when the database already has data (MariaDB only reads them when it initialises an empty directory)
 
 ## Setup
 
-Deployed by Komodo (see [management](../management/README.md)). In the stack's **Environment** field in Komodo, paste the global block from [`../.env.example`](../.env.example) followed by this stack's [`.env.example`](.env.example) and fill in the values (generate passwords with `openssl rand -hex 24`).
+Deployed by Komodo (see [Komodo & GitOps](../../docs/komodo.md)). The stack's `environment` is declared in [`resources.toml`](../management/config/komodo/resources.toml) as `NAME=[[NAME]]` lines; the values are Komodo Variables (list: [configuration](../../docs/configuration.md#komodo-variables)). Never edit the Environment field in the Komodo UI.
 
 Without Komodo, from the repo checkout:
 

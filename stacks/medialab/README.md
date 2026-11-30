@@ -31,17 +31,17 @@ flowchart TD
 
 ### Direct-Port Access
 
-Prowlarr, Radarr, Sonarr, Bazarr, and SABnzbd are accessible directly on host ports `${TAILSCALE_IP}:10000–10004` (see table above); only Jellyfin and Seerr are on `public-net`. These ports fall within the `10000–10050` range reserved for internal/private services — see [README.md → Port Allocation](../../README.md#port-allocation). They have no built-in authentication and must never be exposed to the LAN or internet; access is restricted by binding to the host's Tailscale IP (`TAILSCALE_IP` in the global `.env`).
+Prowlarr, Radarr, Sonarr, Bazarr, and SABnzbd are accessible directly on host ports `${TAILSCALE_IP}:10000–10004` (see Exposed Ports below); only Jellyfin and Seerr are on `public-net`. These ports fall within the `10000–10050` range reserved for internal/private services — see [configuration → Ports](../../docs/configuration.md#ports). They have no built-in authentication and must never be exposed to the LAN or internet; access is restricted by binding to the host's Tailscale IP (`TAILSCALE_IP` in the global `.env`).
 
 ## Prerequisites
 
-- `public-net` must exist: `docker network create public-net`
+- `public-net` exists (created by `scripts/bootstrap.sh`)
 - Intel iGPU present for hardware transcoding (see `devices` in compose.yaml); remove the `devices` block and `group_add` if not available
 - `PUID`/`PGID` should match the user that owns `$STORAGE/media` and `$STORAGE/medialab`
 
 ## Setup
 
-Deployed by Komodo (see [management](../management/README.md)). In the stack's **Environment** field in Komodo, paste the global block from [`../.env.example`](../.env.example) followed by this stack's [`.env.example`](.env.example) and fill in the values.
+Deployed by Komodo (see [Komodo & GitOps](../../docs/komodo.md)). The stack's `environment` is declared in [`resources.toml`](../management/config/komodo/resources.toml) as `NAME=[[NAME]]` lines; the values are Komodo Variables (list: [configuration](../../docs/configuration.md#komodo-variables)). Never edit the Environment field in the Komodo UI.
 
 Without Komodo, from the repo checkout:
 
