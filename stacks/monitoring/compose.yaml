@@ -53,8 +53,12 @@ services:
     environment:
       TZ: ${TZ}
       UMASK: "0022"
+      HC_PING_UUID: ${HC_PING_UUID:-}
+    # Healthy = Kuma answers locally. The healthchecks.io dead-man ping is a
+    # best-effort extra (only sent while healthy, skipped if HC_PING_UUID is empty);
+    # a bad UUID must never keep the container "unhealthy" (Traefik skips those).
     healthcheck:
-      test: ["CMD", "curl", "-f", "https://hc-ping.com/${HC_PING_UUID}"]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:3001/ && { [ -z \"$$HC_PING_UUID\" ] || curl -fsS -m 10 -o /dev/null https://hc-ping.com/$$HC_PING_UUID || true; }"]
       interval: 10m
       retries: 3
       start_period: 10s
