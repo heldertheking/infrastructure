@@ -1,3 +1,12 @@
+# Fail fast instead of silently running with empty values: an empty APPDATA/STORAGE makes
+# Docker create root-owned directories at the filesystem root, an empty TAILSCALE_IP publishes
+# private ports on 0.0.0.0. Compose evaluates this block when it loads the file.
+x-required:
+  appdata: "${APPDATA:?APPDATA is not set (app data directory, e.g. /srv/appdata)}"
+  storage: "${STORAGE:?STORAGE is not set (bulk storage directory, e.g. /mnt/storage)}"
+  tailscale_ip: "${TAILSCALE_IP:?TAILSCALE_IP is not set (host Tailscale IPv4 (tailscale ip -4))}"
+  domain: "${DOMAIN:?DOMAIN is not set (base domain, e.g. example.com)}"
+
 services:
   jellyfin:
     image: lscr.io/linuxserver/jellyfin:latest
