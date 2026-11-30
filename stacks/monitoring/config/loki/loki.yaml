@@ -9,7 +9,7 @@ ingester:
       kvstore:
         store: inmemory
       replication_factor: 1
-  final_sleep: 0s
+    final_sleep: 0s
   chunk_idle_period: 5m
   chunk_retain_period: 30s
 
@@ -32,6 +32,7 @@ storage_config:
 
 compactor:
   working_directory: /loki/compactor
+  retention_enabled: true
   delete_request_store: filesystem
 
 limits_config:
