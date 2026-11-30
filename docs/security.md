@@ -42,6 +42,7 @@ Red = reachable from the internet through Cloudflare. Yellow = reachable only fr
 | Resources | Loki 256 MB, Prometheus 512 MB, Alloy 256 MB memory limits. |
 | Komodo | Sign-up disabled, only the init admin exists; browser terminals disabled; Core refuses to start without DB password, JWT secret and webhook secret. |
 | Secrets in git | none. `.env` files are gitignored; secrets are Komodo Variables; `bootstrap.sh` generates Komodo's own secrets with `openssl rand`. |
+| Home Assistant | public at `home.$DOMAIN`: enable multi-factor authentication on every account. Runs with host networking (reachable on the LAN at `:8123`), `no-new-privileges`, and **AppArmor unconfined** so Bluetooth works through the host's D-Bus. |
 | Homepage | config is read-only; API keys are injected as environment variables, never written in `services.yaml`. |
 | Logging | one path (stdout → Alloy → Loki); no app writes log files to the host, so nothing leaks into world-readable files. |
 
@@ -62,5 +63,6 @@ Red = reachable from the internet through Cloudflare. Yellow = reachable only fr
 | Trade-off | Why it is accepted |
 |-----------|--------------------|
 | Periphery and Wings have the full Docker socket | required for their function; mitigated by keeping Komodo off the public internet unauthenticated (Access policy) and Periphery's terminals disabled |
+| Home Assistant: host network + `apparmor=unconfined` | required for LAN discovery and Bluetooth; the container is public, so keep it updated (`auto_update`) and use MFA |
 | Some images use `latest` | updates are automatic by design (replaces Watchtower); roll back by pinning the tag in `compose.yaml` and pushing |
 | Secrets live in Komodo's MongoDB | a dedicated secrets manager is out of scope for a single-host homelab; revisit if the host becomes shared |

@@ -54,6 +54,27 @@ Someone edited a stack in the UI. The file wins: edit `resources.toml` and Execu
 
 Harmless: the browser cancelled a request (page navigation, widget refresh).
 
+## Home Assistant
+
+### `400 Bad Request` at `home.$DOMAIN`
+
+`http.trusted_proxies` in `config/homeassistant/configuration.yaml` must contain the address range of the Docker networks (`172.16.0.0/12`). Restart the container after changing it.
+
+### `502 Bad Gateway` / `404` at `home.$DOMAIN`
+
+1. `docker ps`: `homeassistant` must be up (the first start takes up to two minutes).
+2. `ingress` must have been redeployed after the stack was added, so Traefik has `DOMAIN` and `host.docker.internal`.
+3. The Cloudflare tunnel needs a public hostname `home.$DOMAIN` → `http://traefik:80`.
+4. From a container: `docker run --rm --network public-net --add-host host.docker.internal:host-gateway curlimages/curl -sI http://host.docker.internal:8123` must answer. A host firewall (ufw) may need `ufw allow from 172.16.0.0/12 to any port 8123 proto tcp`.
+
+### Bluetooth: `AccessDenied ... AppArmor policy prevents this sender`
+
+The host's D-Bus daemon refuses Docker's default AppArmor profile. The container runs with `apparmor=unconfined` and `/run/dbus` mounted; check both are still in `compose.yaml`, and that `systemctl is-active bluetooth` is `active` on the host.
+
+### Devices are not discovered
+
+Discovery needs host networking and a working multicast path. The host is on Wi-Fi, which is the weakest link: connect the Ethernet port if you can.
+
 ## Monitoring
 
 ### Grafana Logs dashboard: `queries require at least one regexp or equality matcher that does not have an empty-compatible value`

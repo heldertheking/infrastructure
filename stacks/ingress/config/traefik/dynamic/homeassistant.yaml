@@ -1,0 +1,13 @@
+http:
+  routers:
+    homeassistant:
+      rule: 'Host(`home.{{ env "DOMAIN" }}`)'
+      entryPoints:
+        - web
+      service: homeassistant
+
+  services:
+    homeassistant:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:8123"

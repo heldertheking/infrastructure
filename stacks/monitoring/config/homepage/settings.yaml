@@ -1,6 +1,4 @@
 ---
-# For configuration options and examples, please see:
-# https://gethomepage.dev/configs/settings/
 
 title: Homelab
 description: Dashboard for homelab monitoring and management
@@ -80,8 +78,6 @@ layout:
       columns: 2
       useEqualHeights: true
 
-    # Add section for new games here
-    # Section of games only if multiple or persistent server present
     Minecraft:
       style: row
       columns: 4

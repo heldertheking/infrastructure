@@ -1,12 +1,9 @@
-# Ignore actual environment secret files
 .env
 *.env
 secrets/
 
-# Ignore OS-specific files
 .DS_Store
 
-# IDE files
 .idea
 .vscode
 

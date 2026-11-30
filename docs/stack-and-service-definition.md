@@ -51,6 +51,10 @@ labels:
 
 Then add a Cloudflare tunnel public hostname `<name>.$DOMAIN` → `http://traefik:80`.
 
+### Services that need host networking
+
+Only when a service must see the LAN (device discovery): set `network_mode: host`, do not attach Docker networks, and route to it from Traefik with a file-provider route in `stacks/ingress/config/traefik/dynamic/<name>.yaml` that points to `http://host.docker.internal:<port>`. The rule can use `{{ env "DOMAIN" }}`. Home Assistant is the only such service today.
+
 ### Exposing it privately (tailnet only)
 
 ```yaml

@@ -17,7 +17,8 @@ Per-stack details (services, ports, variables) live next to the code:
 [`monitoring`](../stacks/monitoring/README.md) ·
 [`medialab`](../stacks/medialab/README.md) ·
 [`automation`](../stacks/automation/README.md) ·
-[`pelican`](../stacks/pelican/README.md)
+[`pelican`](../stacks/pelican/README.md) ·
+[`home-assistant`](../stacks/home-assistant/README.md)
 
 ## How the diagrams are made
 

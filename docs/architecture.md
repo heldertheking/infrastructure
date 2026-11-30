@@ -1,6 +1,6 @@
 # Architecture
 
-Six Docker Compose stacks on a single host, glued together by one shared network (`public-net`), one reverse proxy (Traefik) and one management plane (Komodo). Nothing is published on the host except Traefik's port 80 and a handful of ports bound to the Tailscale IP.
+Seven Docker Compose stacks on a single host, glued together by one shared network (`public-net`), one reverse proxy (Traefik) and one management plane (Komodo). Nothing is published on the host except Traefik's port 80 and a handful of ports bound to the Tailscale IP.
 
 ## 1. System overview
 
@@ -33,6 +33,7 @@ flowchart TB
             media["medialab<br/>Jellyfin, Seerr, *arr, SABnzbd"]:::app
             auto["automation<br/>n8n, Ollama"]:::app
             pel["pelican<br/>Panel, Wings, MariaDB, Redis"]:::app
+            hass["home-assistant<br/>host network"]:::app
         end
 
         subgraph monitoring["monitoring"]
@@ -57,7 +58,7 @@ flowchart TB
 
     user --> cf --> cfd --> traefik
     traefik -. "labels via" .-> dproxy
-    traefik --> media & auto & pel & home & kuma & graf & komodo
+    traefik --> media & auto & pel & hass & home & kuma & graf & komodo
 
     admin --> ts
     ts -- ":9120" --> komodo
@@ -159,6 +160,8 @@ flowchart LR
 
 Databases, Loki, Prometheus, Ollama and the Docker socket proxies are on **private networks only**, so no other stack can reach them.
 
+**Exception: Home Assistant** uses the host's network stack (`network_mode: host`) so it can discover LAN devices. It is on no Docker network at all; Traefik reaches it on the host through a file-provider route to `host.docker.internal:8123`.
+
 ## 3. How a request reaches a service
 
 ```mermaid
@@ -197,6 +200,7 @@ TLS ends at Cloudflare. No router port is forwarded: cloudflared dials **out** t
 | `automation.$DOMAIN` | n8n | automation |
 | `pelican.$DOMAIN` | Pelican panel | pelican |
 | `wings.$DOMAIN` | Pelican Wings | pelican |
+| `home.$DOMAIN` | Home Assistant (file route to the host, see below) | home-assistant |
 | `management.$DOMAIN` | Komodo | management |
 
 ## 4. Observability pipeline
@@ -286,6 +290,7 @@ flowchart TB
         a2["medialab/{jellyfin,seerr,prowlarr,radarr,sonarr,bazarr,sabnzbd}"]:::ssd
         a3["automation/{n8n,ollama}"]:::ssd
         a4["pelican/{panel,db,redis}"]:::ssd
+        a6["home-assistant/config"]:::ssd
         a5["_archive/ (retired configs)"]:::ssd
     end
 

@@ -19,6 +19,9 @@ services:
       - ./config/traefik:/etc/traefik:ro
     environment:
       TZ: ${TZ}
+      DOMAIN: ${DOMAIN}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - ingress-net
       - public-net

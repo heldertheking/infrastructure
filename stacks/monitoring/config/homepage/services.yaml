@@ -1,10 +1,4 @@
 ---
-# For configuration options and examples, please see:
-# https://gethomepage.dev/configs/services/
-#
-# Values like "{{HOMEPAGE_VAR_*}}" are substituted by Homepage from container
-# environment variables (set in compose.yaml / stacks/monitoring/.env).
-# Keep secrets out of this file. Values must be quoted.
 
 - Medialab:
     - Medialab Header:
@@ -31,8 +25,6 @@
               url: "https://media.{{HOMEPAGE_VAR_DOMAIN}}/"
               key: "{{HOMEPAGE_VAR_SEERR_KEY}}"
 
-    # The arr services are not on public-net; Homepage reaches them through the
-    # Tailscale IP of the host, where their ports are published.
     - Media Management:
         - Notes:
             description: The following services are used for managing and organizing media content, including movies, TV shows, and subtitles. Each service has its own specific function, such as indexing, downloading, or managing collections.
@@ -127,6 +119,15 @@
                 description: Docker socket proxy for automation services
                 server: docker
                 container: docker-proxy-automation
+
+        - Home:
+            - Home Assistant:
+                icon: home-assistant
+                href: "https://home.{{HOMEPAGE_VAR_DOMAIN}}/"
+                description: Home automation (Zigbee, Z-Wave, Bluetooth, LAN devices)
+                server: docker
+                container: homeassistant
+                showStats: true
 
         - Monitoring:
             - Homepage:

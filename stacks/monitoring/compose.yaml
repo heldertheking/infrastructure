@@ -6,7 +6,7 @@ services:
     volumes:
       - ${STORAGE}:/mnt/storage:ro
       - ./config/homepage:/app/config:ro
-    # Homepage writes log files into its config dir; keep them off disk (Alloy ships stdout to Loki).
+
     tmpfs:
       - /app/config/logs
     environment:
@@ -14,7 +14,7 @@ services:
       HOMEPAGE_ALLOWED_HOSTS: homepage.${DOMAIN}
       PUID: 1000
       PGID: 1000
-      # Substituted into config/homepage/*.yaml as {{HOMEPAGE_VAR_*}}
+
       HOMEPAGE_VAR_DOMAIN: ${DOMAIN}
       HOMEPAGE_VAR_TAILSCALE_IP: ${TAILSCALE_IP}
       HOMEPAGE_VAR_JELLYFIN_KEY: ${HOMEPAGE_VAR_JELLYFIN_KEY}
@@ -54,9 +54,7 @@ services:
       TZ: ${TZ}
       UMASK: "0022"
       HC_PING_UUID: ${HC_PING_UUID:-}
-    # Healthy = Kuma answers locally. The healthchecks.io dead-man ping is a
-    # best-effort extra (only sent while healthy, skipped if HC_PING_UUID is empty);
-    # a bad UUID must never keep the container "unhealthy" (Traefik skips those).
+
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:3001/ && { [ -z \"$$HC_PING_UUID\" ] || curl -fsS -m 10 -o /dev/null https://hc-ping.com/$$HC_PING_UUID || true; }"]
       interval: 10m
@@ -139,7 +137,7 @@ services:
       - ./config/alloy/alloy.alloy:/etc/alloy/alloy.alloy:ro
       - ${LOGGING}:/var/log/host:ro
       - ${APPDATA}/monitoring/alloy:/var/lib/alloy
-      # Host metrics (node exporter built into Alloy) - read-only
+
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host/root:ro,rslave
@@ -154,7 +152,7 @@ services:
         condition: service_healthy
     networks:
       - monitoring-net
-      - public-net # only to scrape Traefik metrics (traefik:8080)
+      - public-net
 
   grafana:
     image: grafana/grafana:latest

@@ -1,6 +1,6 @@
 # Homelab Infrastructure
 
-A single-host homelab described entirely as code: six Docker Compose stacks, deployed and kept up to date by [Komodo](https://komo.do) straight from this repository. Public access goes through a Cloudflare Tunnel and Traefik; everything private is reachable only over Tailscale.
+A single-host homelab described entirely as code: seven Docker Compose stacks, deployed and kept up to date by [Komodo](https://komo.do) straight from this repository. Public access goes through a Cloudflare Tunnel and Traefik; everything private is reachable only over Tailscale.
 
 ```mermaid
 flowchart LR
@@ -11,7 +11,7 @@ flowchart LR
     classDef mgmt fill:#fde6e6,stroke:#d04f4f,color:#451212
 
     users(["Users"]):::ext --> cf["Cloudflare Tunnel"]:::edge --> traefik["Traefik"]:::edge
-    traefik --> apps["medialab · automation · pelican"]:::app
+    traefik --> apps["medialab · automation · pelican<br/>home-assistant"]:::app
     traefik --> obs["monitoring<br/>Homepage · Grafana · Kuma"]:::obs
     me(["You"]):::ext -- "Tailscale" --> komodo["Komodo"]:::mgmt
     git[("GitHub")]:::ext --> komodo
@@ -28,6 +28,7 @@ flowchart LR
 | [`medialab`](stacks/medialab/) | Jellyfin, Seerr, Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd | [README](stacks/medialab/README.md) |
 | [`automation`](stacks/automation/) | n8n, Ollama, docker-socket-proxy | [README](stacks/automation/README.md) |
 | [`pelican`](stacks/pelican/) | Pelican panel + wings, MariaDB, Redis | [README](stacks/pelican/README.md) |
+| [`home-assistant`](stacks/home-assistant/) | Home Assistant (host network, Bluetooth, Zigbee/Z-Wave ready) | [README](stacks/home-assistant/README.md) |
 
 ## Principles
 

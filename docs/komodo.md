@@ -26,7 +26,7 @@ flowchart LR
 | Thing | Managed by | Changed by |
 |-------|-----------|------------|
 | `management` stack (Komodo itself) | `scripts/bootstrap.sh`, by hand | edit repo, run `docker compose` on the host |
-| Server `homelab`, repo `infrastructure`, the five other stacks, the sync itself | Resource Sync (`resources.toml`) | edit `resources.toml`, push, **Pull** the sync, **Execute** |
+| Server `homelab`, repo `infrastructure`, the six other stacks, the sync itself | Resource Sync (`resources.toml`) | edit `resources.toml`, push, **Pull** the sync, **Execute** |
 | Stack environment (which variables a stack gets) | Resource Sync (`environment` in `resources.toml`) | edit `resources.toml` |
 | Variable **values** (domain, IP, secrets) | Komodo UI, *Settings → Variables* | the UI only (never git) |
 
@@ -64,7 +64,7 @@ flowchart TD
 2. **Resource Sync**: *Syncs → New*: name `homelab-sync`, git provider `github.com`, repo `heldertheking/infrastructure`, branch `master`, resource path `stacks/management/config/komodo`.
 3. **Review the diff.** Each stack's `environment` must show `NAME=[[NAME]]` lines.
 4. **Execute.** It creates server, repo and stacks; the stacks do not run yet.
-5. **Deploy `ingress`**, then `monitoring`, `medialab`, `automation`, `pelican` (the `after` ordering is declared, but deploy by hand the first time and watch each one come up).
+5. **Deploy `ingress`**, then `monitoring`, `medialab`, `automation`, `pelican`, `home-assistant` (the `after` ordering is declared, but deploy by hand the first time and watch each one come up).
 
 ## Day-to-day
 
@@ -88,7 +88,7 @@ Without webhooks Komodo does not poll git: you press **Pull**/**Deploy**. For in
 | Stack | `auto_update` | `poll_for_updates` | Why |
 |-------|---------------|--------------------|-----|
 | `ingress` | no | yes | if Traefik/cloudflared break, that is how you reach everything; update it consciously |
-| `monitoring`, `medialab`, `automation`, `pelican` | yes | yes | redeploy when a newer image is published |
+| `monitoring`, `medialab`, `automation`, `pelican`, `home-assistant` | yes | yes | redeploy when a newer image is published |
 | `management` | n/a | n/a | not managed by Komodo |
 
 ## Two ways in

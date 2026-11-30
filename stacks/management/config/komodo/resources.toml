@@ -1,16 +1,3 @@
-# Komodo Resource Sync - declares the homelab server, this repo and every stack
-# EXCEPT `management` (Komodo itself is started by scripts/bootstrap.sh and is
-# deliberately not declared here, so Komodo never touches its own stack).
-#
-# Environment: every stack declares its variables as [[NAME]] references. The
-# values live in Komodo (Settings -> Variables), never in git:
-#   all of them are created once in the Komodo UI (secrets flagged "secret"):
-#   APPDATA, STORAGE, LOGGING, BACKUPS, TZ, DOMAIN, TAILSCALE_IP and the secrets.
-#   See stacks/management/README.md.
-# Because the environment is declared, executing the sync is safe.
-#
-# Keep the sync itself non-destructive: delete = false, managed = false.
-
 [[server]]
 name = "homelab"
 description = "Homelab Docker host (Periphery connects outbound to Core)"
@@ -19,7 +6,6 @@ tags = []
 [server.config]
 enabled = true
 
-# Public repo, cloned by bootstrap.sh to ${PERIPHERY_ROOT_DIRECTORY}/repos/infrastructure
 [[repo]]
 name = "infrastructure"
 description = "This repository"
@@ -33,12 +19,6 @@ repo = "heldertheking/infrastructure"
 branch = "master"
 webhook_enabled = true
 
-##
-# Stacks. Project name = stack name, so Alloy labels logs with stack="<name>".
-# ingress is managed too, but without auto-update: if it breaks, reach Komodo
-# over Tailscale (http://<tailscale-ip>:9120) and fix it from there.
-##
-
 [[stack]]
 name = "ingress"
 description = "Traefik, cloudflared, docker-socket-proxy"
@@ -50,7 +30,7 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/ingress"
 file_paths = ["compose.yaml"]
-environment = """
+environment ="""
 APPDATA=[[APPDATA]]
 STORAGE=[[STORAGE]]
 LOGGING=[[LOGGING]]
@@ -77,7 +57,7 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/monitoring"
 file_paths = ["compose.yaml"]
-environment = """
+environment ="""
 APPDATA=[[APPDATA]]
 STORAGE=[[STORAGE]]
 LOGGING=[[LOGGING]]
@@ -122,7 +102,7 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/medialab"
 file_paths = ["compose.yaml"]
-environment = """
+environment ="""
 APPDATA=[[APPDATA]]
 STORAGE=[[STORAGE]]
 LOGGING=[[LOGGING]]
@@ -150,7 +130,7 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/automation"
 file_paths = ["compose.yaml"]
-environment = """
+environment ="""
 APPDATA=[[APPDATA]]
 STORAGE=[[STORAGE]]
 LOGGING=[[LOGGING]]
@@ -175,7 +155,7 @@ server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/pelican"
 file_paths = ["compose.yaml"]
-environment = """
+environment ="""
 APPDATA=[[APPDATA]]
 STORAGE=[[STORAGE]]
 LOGGING=[[LOGGING]]
@@ -191,8 +171,31 @@ webhook_enabled = true
 poll_for_updates = true
 auto_update = true
 
-# The sync itself (self-managed once created). Create this one by hand first;
-# see stacks/management/README.md.
+[[stack]]
+name = "home-assistant"
+description = "Home Assistant (host network)"
+tags = ["apps"]
+deploy = true
+after = ["ingress"]
+
+[stack.config]
+server = "homelab"
+linked_repo = "infrastructure"
+run_directory = "stacks/home-assistant"
+file_paths = ["compose.yaml"]
+environment ="""
+APPDATA=[[APPDATA]]
+STORAGE=[[STORAGE]]
+LOGGING=[[LOGGING]]
+BACKUPS=[[BACKUPS]]
+TZ=[[TZ]]
+DOMAIN=[[DOMAIN]]
+TAILSCALE_IP=[[TAILSCALE_IP]]
+"""
+webhook_enabled = true
+poll_for_updates = true
+auto_update = true
+
 [[resource_sync]]
 name = "homelab-sync"
 description = "Syncs stacks/management/config/komodo from the repo"

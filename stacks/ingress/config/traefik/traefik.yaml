@@ -7,8 +7,6 @@ api:
 
 ping: {}
 
-# Prometheus metrics, served on the internal :8080 entrypoint and scraped by Alloy
-# (monitoring stack). Also reachable via the Tailscale-bound dashboard port.
 metrics:
   prometheus:
     addEntryPointsLabels: true

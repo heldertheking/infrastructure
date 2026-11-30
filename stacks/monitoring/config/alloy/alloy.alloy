@@ -1,12 +1,8 @@
-// Grafana Alloy configuration — Docker container log collection + Loki forwarding
-
-// ── Docker container log discovery via the socket proxy ──────────────────────
 discovery.docker "containers" {
   host             = "tcp://docker-proxy-monitoring:2375"
   refresh_interval = "15s"
 }
 
-// Relabel discovered containers to extract useful labels
 discovery.relabel "docker_containers" {
   targets = discovery.docker.containers.targets
 
@@ -32,7 +28,6 @@ discovery.relabel "docker_containers" {
   }
 }
 
-// Tail container logs
 loki.source.docker "containers" {
   host          = "tcp://docker-proxy-monitoring:2375"
   targets       = discovery.relabel.docker_containers.output
@@ -40,7 +35,6 @@ loki.source.docker "containers" {
   relabel_rules = discovery.relabel.docker_containers.rules
 }
 
-// ── Host log file collection ──────────────────────────────────────────────────
 local.file_match "host_logs" {
   path_targets = [{"__path__" = "/var/log/host/**/*.log", "__path_exclude__" = "/var/log/host/installer/**", "job" = "host"}]
 }
@@ -50,15 +44,12 @@ loki.source.file "host_logs" {
   forward_to = [loki.write.default.receiver]
 }
 
-// ── Loki write endpoint ───────────────────────────────────────────────────────
 loki.write "default" {
   endpoint {
     url = "http://loki:3100/loki/api/v1/push"
   }
 }
 
-// ── Metrics: host (node exporter built into Alloy) ───────────────────────────
-// Host paths are mounted read-only under /host (see compose.yaml).
 prometheus.exporter.unix "host" {
   procfs_path    = "/host/proc"
   sysfs_path     = "/host/sys"
@@ -73,8 +64,6 @@ prometheus.scrape "host" {
   forward_to      = [prometheus.remote_write.default.receiver]
 }
 
-// ── Metrics: Traefik (Prometheus metrics on the internal :8080 entrypoint) ───
-// Alloy joins public-net only to reach this endpoint.
 prometheus.scrape "traefik" {
   job_name        = "traefik"
   targets         = [{"__address__" = "traefik:8080"}]
@@ -82,7 +71,6 @@ prometheus.scrape "traefik" {
   forward_to      = [prometheus.remote_write.default.receiver]
 }
 
-// ── Prometheus write endpoint ────────────────────────────────────────────────
 prometheus.remote_write "default" {
   endpoint {
     url = "http://prometheus:9090/api/v1/write"
