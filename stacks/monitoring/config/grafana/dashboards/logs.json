@@ -33,7 +33,7 @@
         },
         "refresh": 2,
         "includeAll": true,
-        "allValue": ".*",
+        "allValue": ".+",
         "multi": true,
         "current": {
           "selected": true,
@@ -58,7 +58,7 @@
         },
         "refresh": 2,
         "includeAll": true,
-        "allValue": ".*",
+        "allValue": ".+",
         "multi": true,
         "current": {
           "selected": true,
@@ -463,7 +463,7 @@
     {
       "id": 10,
       "type": "logs",
-      "title": "Host log files (/var/log)",
+      "title": "Host log files (/var/log) - not filtered by Stack/Service",
       "datasource": {
         "type": "loki",
         "uid": "loki"
