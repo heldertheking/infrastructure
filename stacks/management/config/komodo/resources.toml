@@ -4,34 +4,12 @@
 #
 # Environment: every stack declares its variables as [[NAME]] references. The
 # values live in Komodo (Settings -> Variables), never in git:
-#   - APPDATA, STORAGE, LOGGING, BACKUPS, TZ are declared below as plain variables;
-#   - DOMAIN, TAILSCALE_IP and every secret are created once in the Komodo UI
-#     (secrets flagged "secret"). See stacks/management/README.md.
+#   all of them are created once in the Komodo UI (secrets flagged "secret"):
+#   APPDATA, STORAGE, LOGGING, BACKUPS, TZ, DOMAIN, TAILSCALE_IP and the secrets.
+#   See stacks/management/README.md.
 # Because the environment is declared, executing the sync is safe.
 #
 # Keep the sync itself non-destructive: delete = false, managed = false.
-
-# Non-secret globals (shared by all stacks). DOMAIN, TAILSCALE_IP and secrets are
-# created in the Komodo UI instead.
-[[variable]]
-name = "APPDATA"
-value = "/srv/appdata"
-
-[[variable]]
-name = "STORAGE"
-value = "/mnt/storage"
-
-[[variable]]
-name = "LOGGING"
-value = "/var/log"
-
-[[variable]]
-name = "BACKUPS"
-value = "/mnt/storage/backups"
-
-[[variable]]
-name = "TZ"
-value = "Europe/Zurich"
 
 [[server]]
 name = "homelab"
