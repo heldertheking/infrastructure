@@ -21,7 +21,7 @@ flowchart LR
     Traefik -->|public-net| Services["service containers<br/>(via Docker labels)"]
 ```
 
-Traefik reads container labels from `public-net` through the socket proxy (`tcp://docker-proxy:2375`). Dynamic configuration (middlewares, TLS, etc.) can be placed in `$PATH_APPDATA/traefik/dynamic/`.
+Traefik reads container labels from `public-net` through the socket proxy (`tcp://docker-proxy:2375`). Dynamic configuration (middlewares, TLS, etc.) lives in the repo: static config in `config/traefik/traefik.yaml`, dynamic config (middlewares, TLS, …) in `config/traefik/dynamic/`. The whole `config/traefik/` directory is mounted read-only at `/etc/traefik`; Traefik reloads dynamic files automatically.
 
 ## Prerequisites
 
@@ -31,28 +31,21 @@ Traefik reads container labels from `public-net` through the socket proxy (`tcp:
 
 ## Setup
 
-```bash
-cp stacks/.env.example stacks/ingress/.env
-# Fill in the required variables (see below)
-docker compose -f stacks/ingress/compose.yaml --env-file stacks/ingress/.env up -d
-```
+Deployed by Komodo (see [management](../management/README.md)). In the stack's **Environment** field in Komodo, paste the global block from [`../.env.example`](../.env.example) followed by this stack's [`.env.example`](.env.example) and fill in the values.
 
-Or with the root Makefile:
+Without Komodo, from the repo checkout:
 
 ```bash
-make up STACK=ingress
+cp stacks/.env.example stacks/.env && cp stacks/ingress/.env.example stacks/ingress/.env   # edit both
+docker compose -f stacks/ingress/compose.yaml --env-file stacks/.env --env-file stacks/ingress/.env up -d
 ```
 
 ## Configuration Variables
 
-See [`.env.ingress.example`](.env.ingress.example) for a ready-to-copy template.
+Uses the global variables from [`../.env.example`](../.env.example). Stack-specific variables are in [`.env.example`](.env.example):
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `STACK_NAME` | Compose project name | `ingress` |
-| `PATH_APPDATA` | Traefik config directory | `/opt/appdata/ingress` |
-| `TZ` | Timezone | `Europe/Zurich` |
-| `DOMAIN` | Primary domain | `example.com` |
 | `CF_TUNNEL_TOKEN` | Cloudflare Tunnel token | *(secret — never commit)* |
 
 ## Exposed Ports
@@ -60,4 +53,4 @@ See [`.env.ingress.example`](.env.ingress.example) for a ready-to-copy template.
 | Port | Service | Purpose |
 |------|---------|---------|
 | `80` | Traefik | HTTP entrypoint |
-| `81` | Traefik | Dashboard (insecure — restrict access in production) |
+| `${TAILSCALE_IP}:81` | Traefik | Dashboard (unauthenticated — bound to the Tailscale IP only) |

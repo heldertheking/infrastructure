@@ -17,8 +17,8 @@ services:
     security_opt:
       - no-new-privileges:true
     volumes:
-      - ${PATH_APPDATA}/panel:/pelican-data
-      - ${PATH_APPDATA}/panel/public:/public
+      - ${APPDATA}/pelican/panel:/pelican-data
+      - ${APPDATA}/pelican/panel/public:/public
     environment:
       TZ: ${TZ}
       APP_URL: https://pelican.${DOMAIN}
@@ -47,13 +47,13 @@ services:
     security_opt:
       - no-new-privileges:true
     volumes:
-      - ${PATH_APPDATA}/db:/var/lib/mysql
+      - ${APPDATA}/pelican/db:/var/lib/mysql
     environment:
       TZ: ${TZ}
-      MYSQL_ROOT_PASSWORD: ${PELICAN_DB_ROOT_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${PELICAN_DB_ROOT_PASSWORD:?set in stacks/pelican/.env}
       MYSQL_DATABASE: pelican
       MYSQL_USER: pelican
-      MYSQL_PASSWORD: ${PELICAN_DB_PASSWORD}
+      MYSQL_PASSWORD: ${PELICAN_DB_PASSWORD:?set in stacks/pelican/.env}
     networks:
       - pelican-net
 
@@ -70,7 +70,7 @@ services:
     security_opt:
       - no-new-privileges:true
     volumes:
-      - ${PATH_APPDATA}/redis:/data
+      - ${APPDATA}/pelican/redis:/data
     environment:
       TZ: ${TZ}
     networks:

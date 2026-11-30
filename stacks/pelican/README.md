@@ -34,29 +34,20 @@ Wings requires access to `/var/run/docker.sock`, `/var/lib/docker/volumes`, and 
 
 ## Setup
 
-```bash
-cp stacks/.env.example stacks/pelican/.env
-# Fill in the required variables (see below)
-docker compose -f stacks/pelican/compose.yaml --env-file stacks/pelican/.env up -d
-```
+Deployed by Komodo (see [management](../management/README.md)). In the stack's **Environment** field in Komodo, paste the global block from [`../.env.example`](../.env.example) followed by this stack's [`.env.example`](.env.example) and fill in the values (generate passwords with `openssl rand -hex 24`).
 
-Or with the root Makefile:
+Without Komodo, from the repo checkout:
 
 ```bash
-make up STACK=pelican
+cp stacks/.env.example stacks/.env && cp stacks/pelican/.env.example stacks/pelican/.env   # edit both
+docker compose -f stacks/pelican/compose.yaml --env-file stacks/.env --env-file stacks/pelican/.env up -d
 ```
-
-Then visit `https://pelican.<domain>` and complete the panel installation wizard. During the wizard you will configure the Wings node, which writes `/etc/pelican/config.yml`.
 
 ## Configuration Variables
 
-See [`.env.pelican.example`](.env.pelican.example) for a ready-to-copy template.
+Uses the global variables from [`../.env.example`](../.env.example). Stack-specific variables are in [`.env.example`](.env.example). Data is stored under `$APPDATA/pelican/<service>`.
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `STACK_NAME` | Compose project name | `pelican` |
-| `PATH_APPDATA` | App data directory | `/opt/appdata/pelican` |
-| `TZ` | Timezone | `Europe/Zurich` |
-| `DOMAIN` | Primary domain | `example.com` |
 | `PELICAN_DB_ROOT_PASSWORD` | MariaDB root password | *(secret — never commit)* |
 | `PELICAN_DB_PASSWORD` | MariaDB pelican user password | *(secret — never commit)* |

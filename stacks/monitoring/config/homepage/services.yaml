@@ -1,0 +1,289 @@
+---
+# For configuration options and examples, please see:
+# https://gethomepage.dev/configs/services/
+#
+# Values like "{{HOMEPAGE_VAR_*}}" are substituted by Homepage from container
+# environment variables (set in compose.yaml / stacks/monitoring/.env).
+# Keep secrets out of this file. Values must be quoted.
+
+- Medialab:
+    - Medialab Header:
+        - Jellyfin:
+            icon: jellyfin
+            href: "https://watch.{{HOMEPAGE_VAR_DOMAIN}}/"
+            description: Media playback server for movies, TV shows, and music
+            server: docker
+            container: jellyfin
+            widget:
+              type: jellyfin
+              url: "https://watch.{{HOMEPAGE_VAR_DOMAIN}}/"
+              key: "{{HOMEPAGE_VAR_JELLYFIN_KEY}}"
+              version: 2
+              enableMediaControl: false
+        - Seerr:
+            icon: seerr
+            href: "https://media.{{HOMEPAGE_VAR_DOMAIN}}/"
+            description: Media request and management platform
+            server: docker
+            container: seerr
+            widget:
+              type: seerr
+              url: "https://media.{{HOMEPAGE_VAR_DOMAIN}}/"
+              key: "{{HOMEPAGE_VAR_SEERR_KEY}}"
+
+    # The arr services are not on public-net; Homepage reaches them through the
+    # Tailscale IP of the host, where their ports are published.
+    - Media Management:
+        - Notes:
+            description: The following services are used for managing and organizing media content, including movies, TV shows, and subtitles. Each service has its own specific function, such as indexing, downloading, or managing collections.
+        - Prowlarr:
+            icon: prowlarr
+            server: docker
+            container: prowlarr
+            description: Indexer manager for Usenet and BitTorrent
+            widget:
+              type: prowlarr
+              url: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:10000"
+              key: "{{HOMEPAGE_VAR_PROWLARR_KEY}}"
+              version: 2
+        - SabNZBd:
+            icon: sabnzbd
+            server: docker
+            container: sabnzbd
+            description: Usenet downloader and manager
+            widget:
+              type: sabnzbd
+              url: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:10004"
+              key: "{{HOMEPAGE_VAR_SABNZBD_KEY}}"
+              version: 2
+        - Radarr:
+            icon: radarr
+            server: docker
+            container: radarr
+            description: Movie collection manager
+            widget:
+              type: radarr
+              url: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:10001"
+              key: "{{HOMEPAGE_VAR_RADARR_KEY}}"
+              version: 2
+        - Sonarr:
+            icon: sonarr
+            server: docker
+            container: sonarr
+            description: TV show collection manager
+            widget:
+              type: sonarr
+              url: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:10002"
+              key: "{{HOMEPAGE_VAR_SONARR_KEY}}"
+              version: 2
+        - Bazarr:
+            icon: bazarr
+            server: docker
+            container: bazarr
+            description: Subtitle management and downloader for movies and TV shows
+            widget:
+              type: bazarr
+              url: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:10003"
+              key: "{{HOMEPAGE_VAR_BAZARR_KEY}}"
+              version: 2
+
+- Services:
+    - Services Header:
+        - Komodo:
+            icon: komodo
+            href: "https://management.{{HOMEPAGE_VAR_DOMAIN}}/"
+            description: Infrastructure management (stacks, deployments, Docker)
+            server: docker
+            container: management-core-1
+            showStats: true
+
+        - Grafana:
+            icon: grafana
+            href: "https://analytics.{{HOMEPAGE_VAR_DOMAIN}}/"
+            description: Dashboards and log exploration (Loki)
+            server: docker
+            container: grafana
+            showStats: true
+
+    - Stacks:
+        - Automation:
+            - N8N:
+                icon: n8n
+                href: "https://automation.{{HOMEPAGE_VAR_DOMAIN}}/"
+                description: Workflow automation tool for integrating various services and applications
+                server: docker
+                container: n8n
+                showStats: true
+
+            - Ollama:
+                icon: ollama
+                description: Ollama is a platform for running and managing large language models (LLMs) locally on your own hardware.
+                server: docker
+                container: ollama
+                showStats: true
+
+            - Automation Docker Proxy:
+                icon: docker
+                description: Docker socket proxy for automation services
+                server: docker
+                container: docker-proxy-automation
+
+        - Monitoring:
+            - Homepage:
+                icon: homepage
+                href: "https://homepage.{{HOMEPAGE_VAR_DOMAIN}}/"
+                description: Self-hosted dashboard for monitoring and managing services
+                server: docker
+                container: homepage
+                showStats: true
+
+            - Uptime Kuma:
+                icon: uptime-kuma
+                href: "https://uptime.{{HOMEPAGE_VAR_DOMAIN}}/"
+                description: Self-hosted monitoring tool for checking the uptime of services and websites
+                server: docker
+                container: uptime-kuma
+
+            - Loki:
+                icon: loki
+                description: Log aggregation backend
+                server: docker
+                container: loki
+                showStats: true
+
+            - Prometheus:
+                icon: prometheus
+                description: Metrics storage (host and Traefik, fed by Alloy)
+                server: docker
+                container: prometheus
+                showStats: true
+
+            - Alloy:
+                icon: alloy
+                description: Log shipper (Docker and host logs to Loki)
+                server: docker
+                container: alloy
+                showStats: true
+
+            - Monitoring Docker Proxy:
+                icon: docker
+                description: Docker socket proxy for monitoring services
+                server: docker
+                container: docker-proxy-monitoring
+
+- Admin:
+    - Server:
+        - Homelab:
+            icon: si-serverless
+            description: Server running all Applications/Services
+            widgets:
+              - type: glances
+                url: http://172.17.0.1:61208
+                version: 4
+                metric: info
+              - type: glances
+                url: http://172.17.0.1:61208
+                version: 4
+                metric: cpu
+                pointsLimit: 12
+              - type: glances
+                url: http://172.17.0.1:61208
+                version: 4
+                metric: memory
+                pointsLimit: 12
+        - NVME:
+            description: Main OS drive
+            widget:
+              type: glances
+              url: http://172.17.0.1:61208
+              version: 4
+              metric: fs:/
+        - Storage HDD:
+            description: Storage drive for media and other files
+            widget:
+              type: glances
+              url: http://172.17.0.1:61208
+              version: 4
+              metric: fs:/mnt/storage
+    - VPS:
+        - Oracle VPS:
+            icon: si-serverless
+            description: Server running for public API
+            widgets:
+              - type: glances
+                url: "{{HOMEPAGE_VAR_VPS_GLANCES_URL}}"
+                version: 3
+                metric: info
+              - type: glances
+                url: "{{HOMEPAGE_VAR_VPS_GLANCES_URL}}"
+                version: 3
+                metric: cpu
+                pointsLimit: 12
+              - type: glances
+                url: "{{HOMEPAGE_VAR_VPS_GLANCES_URL}}"
+                version: 3
+                metric: memory
+                pointsLimit: 12
+        - Frp Server:
+            icon: frp
+            description: Fast Reverse Proxy on the vps for public game servers
+        - Frp Client:
+            icon: frp
+            description: Fast Reverse Proxy on the homelab for public game servers
+            siteMonitor: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:10005"
+    - Network:
+        - Cloudflared:
+            icon: cloudflare
+            description: Cloudflare Tunnel for secure access to services
+            widget:
+              type: cloudflared
+              accountid: "{{HOMEPAGE_VAR_CLOUDFLARED_ACCOUNT_ID}}"
+              tunnelid: "{{HOMEPAGE_VAR_CLOUDFLARED_TUNNEL_ID}}"
+              key: "{{HOMEPAGE_VAR_CLOUDFLARED_KEY}}"
+        - Traefik:
+            icon: traefik
+            description: Reverse proxy for routing traffic to services
+            widget:
+              type: traefik
+              url: http://traefik:8080
+        - Tailscaled:
+            icon: tailscale
+            description: Tailscale VPN for secure network access
+            widget:
+              type: tailscale
+              deviceid: "{{HOMEPAGE_VAR_TAILSCALE_DEVICE_ID}}"
+              key: "{{HOMEPAGE_VAR_TAILSCALE_KEY}}"
+
+- Games:
+    - Games Header:
+        - Pelican:
+            icon: pelican-panel
+            href: "https://pelican.{{HOMEPAGE_VAR_DOMAIN}}/"
+            description: Pelican is a self-hosted game server management platform that allows you to easily deploy and manage game servers for various games.
+            server: docker
+            container: pelican-panel
+            showStats: false
+            widget:
+              type: pterodactyl
+              url: "https://pelican.{{HOMEPAGE_VAR_DOMAIN}}/"
+              key: "{{HOMEPAGE_VAR_PELICAN_KEY}}"
+
+        - Pelican Wings:
+            icon: pelican-panel
+            description: Pelican Wings is the backend deamon for Pelican panel, responsible for managing and running game servers.
+            server: docker
+            container: pelican-wings
+            showStats: false
+            widget:
+              type: customapi
+              url: "https://automation.{{HOMEPAGE_VAR_DOMAIN}}/webhook/allocations/status"
+              username: "{{HOMEPAGE_VAR_ALLOCATIONS_USER}}"
+              password: "{{HOMEPAGE_VAR_ALLOCATIONS_PASS}}"
+              refreshInterval: 10000
+              mappings:
+                - field: used
+                  format: number
+                  label: Used Allocations
+                - field: available
+                  format: number
+                  label: Available Allocations

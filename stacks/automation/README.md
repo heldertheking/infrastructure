@@ -20,7 +20,7 @@ flowchart LR
     N8N -->|"automation-net<br/>http://ollama:11434"| Ollama["ollama"]
 ```
 
-n8n logs are written to `/home/node/logs/n8n.log` inside the container (mapped to `PATH_LOGS/n8n`). Ollama model data is persisted in `PATH_APPDATA/ollama`.
+n8n and Ollama log to stdout/stderr only; Alloy (monitoring stack) ships them to Loki. Ollama model data is persisted in `$APPDATA/automation/ollama`.
 
 ## Prerequisites
 
@@ -30,26 +30,19 @@ n8n logs are written to `/home/node/logs/n8n.log` inside the container (mapped t
 
 ## Setup
 
-```bash
-cp stacks/.env.example stacks/automation/.env
-# Fill in the required variables (see below)
-docker compose -f stacks/automation/compose.yaml --env-file stacks/automation/.env up -d
-```
+Deployed by Komodo (see [management](../management/README.md)). In the stack's **Environment** field in Komodo, paste the global block from [`../.env.example`](../.env.example) followed by this stack's [`.env.example`](.env.example) and fill in the values.
 
-Or with the root Makefile:
+Without Komodo, from the repo checkout:
 
 ```bash
-make up STACK=automation
+cp stacks/.env.example stacks/.env && cp stacks/automation/.env.example stacks/automation/.env   # edit both
+docker compose -f stacks/automation/compose.yaml --env-file stacks/.env --env-file stacks/automation/.env up -d
 ```
 
 ## Configuration Variables
 
-See [`.env.automation.example`](.env.automation.example) for a ready-to-copy template.
+Uses the global variables from [`../.env.example`](../.env.example). Stack-specific variables are in [`.env.example`](.env.example):
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `STACK_NAME` | Compose project name | `automation` |
-| `PATH_APPDATA` | App data directory | `/opt/appdata/automation` |
-| `PATH_LOGS` | Log directory | `/var/log/automation` |
-| `TZ` | Timezone | `Europe/Zurich` |
-| `DOMAIN` | Primary domain | `example.com` |
+| *(none)* | This stack needs no variables beyond the global set | |

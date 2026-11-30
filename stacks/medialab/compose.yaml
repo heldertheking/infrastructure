@@ -13,11 +13,10 @@ services:
       - "44"
       - "992"
     volumes:
-      - ${PATH_APPDATA}/jellyfin:/config
-      - ${PATH_MEDIA}:/media
-      - ${PATH_LOGS}/jellyfin:/config/log
+      - ${APPDATA}/medialab/jellyfin:/config
+      - ${STORAGE}/media:/media
     environment:
-      TZ: ${TIMEZONE}
+      TZ: ${TZ}
       PUID: ${PUID}
       PGID: ${PGID}
       LIBVA_DRIVER_NAME: iHD
@@ -37,12 +36,13 @@ services:
     image: ghcr.io/seerr-team/seerr:latest
     container_name: seerr
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     init: true
     volumes:
-      - ${PATH_APPDATA}/seerr:/app/config
-      - ${PATH_LOGS}/seerr:/app/logs
+      - ${APPDATA}/medialab/seerr:/app/config
     environment:
-      TZ: ${TIMEZONE}
+      TZ: ${TZ}
       PUID: ${PUID}
       PGID: ${PGID}
     networks:
@@ -59,17 +59,15 @@ services:
     container_name: prowlarr
     restart: unless-stopped
     ports:
-      - "10000:9696"
+      - "${TAILSCALE_IP}:10000:9696"
     volumes:
-      - ${PATH_APPDATA}/prowlarr:/config
-      - ${PATH_LOGS}/prowlarr:/config/logs
+      - ${APPDATA}/medialab/prowlarr:/config
     environment:
-      TZ: ${TIMEZONE}
+      TZ: ${TZ}
       PUID: ${PUID}
       PGID: ${PGID}
     networks:
       - media-net
-      - public-net
 
   radarr:
     image: lscr.io/linuxserver/radarr:latest
@@ -78,19 +76,17 @@ services:
     depends_on:
       - prowlarr
     ports:
-      - "10001:7878"
+      - "${TAILSCALE_IP}:10001:7878"
     volumes:
-      - ${PATH_APPDATA}/radarr:/config
-      - ${PATH_MEDIA}:/media
-      - ${PATH_STORAGE}/downloads:/downloads
-      - ${PATH_LOGS}/radarr:/config/logs
+      - ${APPDATA}/medialab/radarr:/config
+      - ${STORAGE}/media:/media
+      - ${STORAGE}/medialab/downloads:/downloads
     environment:
-      TZ: ${TIMEZONE}
+      TZ: ${TZ}
       PUID: ${PUID}
       PGID: ${PGID}
     networks:
       - media-net
-      - public-net
 
   sonarr:
     image: lscr.io/linuxserver/sonarr:latest
@@ -99,19 +95,17 @@ services:
     depends_on:
       - prowlarr
     ports:
-      - "10002:8989"
+      - "${TAILSCALE_IP}:10002:8989"
     volumes:
-      - ${PATH_APPDATA}/sonarr:/config
-      - ${PATH_MEDIA}:/media
-      - ${PATH_STORAGE}/downloads:/downloads
-      - ${PATH_LOGS}/sonarr:/config/logs
+      - ${APPDATA}/medialab/sonarr:/config
+      - ${STORAGE}/media:/media
+      - ${STORAGE}/medialab/downloads:/downloads
     environment:
-      TZ: ${TIMEZONE}
+      TZ: ${TZ}
       PUID: ${PUID}
       PGID: ${PGID}
     networks:
       - media-net
-      - public-net
 
   bazarr:
     image: lscr.io/linuxserver/bazarr:latest
@@ -122,38 +116,34 @@ services:
       - radarr
       - sonarr
     ports:
-      - "10003:6767"
+      - "${TAILSCALE_IP}:10003:6767"
     volumes:
-      - ${PATH_APPDATA}/bazarr:/config
-      - ${PATH_MEDIA}:/media
-      - ${PATH_STORAGE}/downloads:/downloads
-      - ${PATH_LOGS}/bazarr:/config/logs
+      - ${APPDATA}/medialab/bazarr:/config
+      - ${STORAGE}/media:/media
+      - ${STORAGE}/medialab/downloads:/downloads
     environment:
-      TZ: ${TIMEZONE}
+      TZ: ${TZ}
       PUID: ${PUID}
       PGID: ${PGID}
     networks:
       - media-net
-      - public-net
 
   sabnzbd:
     image: lscr.io/linuxserver/sabnzbd:latest
     container_name: sabnzbd
     restart: unless-stopped
     ports:
-      - "10004:8080"
+      - "${TAILSCALE_IP}:10004:8080"
     volumes:
-      - ${PATH_APPDATA}/sabnzbd:/config
-      - ${PATH_STORAGE}/downloads:/downloads
-      - ${PATH_APPDATA}/scripts:/scripts
-      - ${PATH_LOGS}/sabnzbd:/logs
+      - ${APPDATA}/medialab/sabnzbd:/config
+      - ${STORAGE}/medialab/downloads:/downloads
+      - ./config/sabnzbd/scripts:/scripts:ro
     environment:
-      TZ: ${TIMEZONE}
+      TZ: ${TZ}
       PUID: ${PUID}
       PGID: ${PGID}
     networks:
       - media-net
-      - public-net
 
 networks:
   media-net:

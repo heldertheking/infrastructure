@@ -3,6 +3,8 @@ services:
     image: traefik:latest
     container_name: traefik
     restart: always
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
       interval: 30s
@@ -11,26 +13,22 @@ services:
       start_period: 10s
     ports:
       - "80:80"
-      - "81:8080"
+      - "${TAILSCALE_IP}:81:8080"
     volumes:
       - /etc/localtime:/etc/localtime:ro
-      - ${PATH_APPDATA}/traefik:/etc/traefik
+      - ./config/traefik:/etc/traefik:ro
     environment:
       TZ: ${TZ}
     networks:
       - ingress-net
       - public-net
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.traefik.rule=Host(`traefik.${DOMAIN}`)"
-      - "traefik.http.routers.traefik.entrypoints=web"
-      - "traefik.http.services.traefik.loadbalancer.server.port=8080"
 
   docker-proxy:
     image: tecnativa/docker-socket-proxy
     container_name: docker-proxy
     restart: unless-stopped
-    privileged: true
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     environment:
@@ -43,7 +41,7 @@ services:
       TASKS: 0
       NETWORKS: 1
       VOLUMES: 0
-      POSTS: 0
+      POST: 0
       TZ: ${TZ}
     networks:
       - ingress-net
@@ -52,6 +50,8 @@ services:
     image: cloudflare/cloudflared:latest
     container_name: cloudflare
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     command: tunnel --no-autoupdate run
     dns:
       - 1.1.1.1

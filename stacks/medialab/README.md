@@ -31,41 +31,31 @@ flowchart TD
 
 ### Direct-Port Access
 
-Prowlarr, Radarr, Sonarr, Bazarr, and SABnzbd are accessible directly on host ports `10000–10004` (see table above) in addition to being on `public-net`. These ports fall within the `10000–10050` range reserved for internal/private services — see [README.md → Port Allocation](../../README.md#port-allocation). They have no built-in authentication and must never be exposed to the LAN or internet; access is currently restricted by convention only (host firewall / Tailscale-only binding is not yet enforced — tracked as a deferred item, see [README.md → Deferred Recommendations](../../README.md#deferred-recommendations)).
+Prowlarr, Radarr, Sonarr, Bazarr, and SABnzbd are accessible directly on host ports `${TAILSCALE_IP}:10000–10004` (see table above); only Jellyfin and Seerr are on `public-net`. These ports fall within the `10000–10050` range reserved for internal/private services — see [README.md → Port Allocation](../../README.md#port-allocation). They have no built-in authentication and must never be exposed to the LAN or internet; access is restricted by binding to the host's Tailscale IP (`TAILSCALE_IP` in the global `.env`).
 
 ## Prerequisites
 
 - `public-net` must exist: `docker network create public-net`
 - Intel iGPU present for hardware transcoding (see `devices` in compose.yaml); remove the `devices` block and `group_add` if not available
-- `PUID`/`PGID` should match the user that owns `PATH_MEDIA` and `PATH_STORAGE`
+- `PUID`/`PGID` should match the user that owns `$STORAGE/media` and `$STORAGE/medialab`
 
 ## Setup
 
-```bash
-cp stacks/.env.example stacks/medialab/.env
-# Fill in the required variables (see below)
-docker compose -f stacks/medialab/compose.yaml --env-file stacks/medialab/.env up -d
-```
+Deployed by Komodo (see [management](../management/README.md)). In the stack's **Environment** field in Komodo, paste the global block from [`../.env.example`](../.env.example) followed by this stack's [`.env.example`](.env.example) and fill in the values.
 
-Or with the root Makefile:
+Without Komodo, from the repo checkout:
 
 ```bash
-make up STACK=medialab
+cp stacks/.env.example stacks/.env && cp stacks/medialab/.env.example stacks/medialab/.env   # edit both
+docker compose -f stacks/medialab/compose.yaml --env-file stacks/.env --env-file stacks/medialab/.env up -d
 ```
 
 ## Configuration Variables
 
-See [`.env.medialab.example`](.env.medialab.example) for a ready-to-copy template.
+Uses the global variables from [`../.env.example`](../.env.example). Stack-specific variables are in [`.env.example`](.env.example). App config is stored under `$APPDATA/medialab/<service>`, downloads under `$STORAGE/medialab/downloads` and the media library under `$STORAGE/media`. Services log to stdout only; Alloy ships the logs to Loki. SABnzbd post-processing scripts live in `config/sabnzbd/scripts/` (mounted read-only at `/scripts`); the *arr and Jellyfin configs are app-generated and contain API keys, so they stay in `$APPDATA`.
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `STACK_NAME` | Compose project name | `medialab` |
-| `PATH_APPDATA` | App config directory | `/opt/appdata/medialab` |
-| `PATH_STORAGE` | Downloads directory parent | `/mnt/storage-hdd/medialab` |
-| `PATH_MEDIA` | Media library root | `/mnt/storage-hdd/media` |
-| `PATH_LOGS` | Log directory | `/var/log/medialab` |
-| `TZ` / `TIMEZONE` | Timezone | `Europe/Zurich` |
-| `DOMAIN` | Primary domain | `example.com` |
 | `PUID` | Host user ID for LinuxServer images | `1000` |
 | `PGID` | Host group ID for LinuxServer images | `1000` |
 

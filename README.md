@@ -14,8 +14,7 @@ flowchart TD
     subgraph publicnet["public-net (external Docker network)"]
         Homepage["Homepage<br/>homepage.$DOMAIN"]
         Uptime["Uptime Kuma<br/>uptime.$DOMAIN"]
-        BeszelHub["Beszel Hub<br/>monitoring.$DOMAIN"]
-        Portainer["Portainer<br/>containers.$DOMAIN"]
+        Komodo["Komodo<br/>:9120"]
         Grafana["Grafana<br/>analytics.$DOMAIN"]
         N8N["n8n<br/>automation.$DOMAIN"]
         Jellyfin["Jellyfin<br/>watch.$DOMAIN"]
@@ -26,8 +25,7 @@ flowchart TD
 
     Traefik --> Homepage
     Traefik --> Uptime
-    Traefik --> BeszelHub
-    Traefik --> Portainer
+    Traefik --> Komodo
     Traefik --> Grafana
     Traefik --> N8N
     Traefik --> Jellyfin
@@ -45,9 +43,8 @@ flowchart TD
 | Stack | Services | README |
 |-------|----------|--------|
 | [`ingress`](stacks/ingress/) | Traefik, Cloudflared, docker-socket-proxy | [→](stacks/ingress/README.md) |
-| [`base`](stacks/base/) | Portainer, Beszel agent | [→](stacks/base/README.md) |
-| [`monitoring`](stacks/monitoring/) | Homepage, Uptime Kuma, Watchtower, Beszel hub, docker-socket-proxy | [→](stacks/monitoring/README.md) |
-| [`logging`](stacks/logging/) | Grafana Loki, Promtail, Grafana, docker-socket-proxy | [→](stacks/logging/README.md) |
+| [`management`](stacks/management/) | Komodo (Core, Periphery, MongoDB) | [→](stacks/management/README.md) |
+| [`monitoring`](stacks/monitoring/) | Homepage, Uptime Kuma, Grafana, Loki, Alloy, docker-socket-proxy | [→](stacks/monitoring/README.md) |
 | [`medialab`](stacks/medialab/) | Jellyfin, Seerr, Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd | [→](stacks/medialab/README.md) |
 | [`automation`](stacks/automation/) | n8n, Ollama, docker-socket-proxy | [→](stacks/automation/README.md) |
 | [`pelican`](stacks/pelican/) | Pelican panel + wings, MariaDB, Redis | [→](stacks/pelican/README.md) |
@@ -60,12 +57,11 @@ flowchart TD
 |---------|------|---------|
 | `public-net` | External (shared) | Cross-stack connectivity; Traefik discovers containers here |
 | `ingress-net` | Internal bridge | Traefik ↔ docker-socket-proxy (isolated) |
-| `base-net` | Bridge | Portainer internal services |
-| `monitoring-net` | Bridge | Monitoring-stack internal services |
+| `management-net` | Bridge | Komodo Core ↔ Periphery ↔ MongoDB |
+| `monitoring-net` | Bridge | Monitoring-stack internal services (incl. Loki, Alloy, Grafana) |
 | `media-net` | Bridge | Media-stack internal services |
 | `automation-net` | Bridge | Automation-stack internal services |
 | `pelican-net` | Bridge | Pelican-stack internal services |
-| `logging-net` | Bridge | Logging-stack internal services |
 
 > **Note:** `public-net` must be created before starting any stack:
 > ```bash
@@ -79,23 +75,22 @@ flowchart TD
 | Range | Purpose | Access |
 |-------|---------|--------|
 | `80` | Traefik HTTP entrypoint | Public, via Cloudflare Tunnel |
-| `81` | Traefik dashboard | Host only — restrict further in production |
-| `10000–10050` | Reserved for internal/private services (operational back-ends with no built-in auth) | Intended to be Tailscale-only — see note below |
+| `${TAILSCALE_IP}:81` | Traefik dashboard | Tailscale only |
+| `${TAILSCALE_IP}:10000–10050` | Reserved for internal/private services (operational back-ends with no built-in auth) | Tailscale only — bound to the host's Tailscale IP |
 
 Services in the `10000–10050` range are back-office tools (e.g. Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd in the `medialab` stack — see [`stacks/medialab/README.md`](stacks/medialab/README.md)) that must never be reachable from the public internet. This range is reserved so any future private service has a predictable, non-conflicting port to bind to.
 
-> **Current state:** these ports are bound to all host interfaces today, restricted only by convention (not yet enforced). The intended end state is to expose this range only over [Tailscale](https://tailscale.com) (e.g. binding to the host's Tailscale interface IP, or gating with Tailscale ACLs/serve), so the services are reachable from the tailnet only and never from the LAN or internet. This restriction is a known gap — see [Deferred Recommendations](#deferred-recommendations) below.
+> **Enforcement:** these ports are published as `${TAILSCALE_IP}:<port>:<container-port>` (set `TAILSCALE_IP` in `stacks/.env`, from `tailscale ip -4`), so they are reachable from the tailnet only — never from the LAN or internet. Start Tailscale before the stacks, otherwise Docker cannot bind the address. Private services are also kept off `public-net`.
 
 ---
 
 ## Deferred Recommendations
 
-The infrastructure audit in [RECOMMENDATIONS.md](RECOMMENDATIONS.md) identified two items that are intentionally **not** being implemented right now:
+The infrastructure audit in [RECOMMENDATIONS.md](RECOMMENDATIONS.md) identified an item that is intentionally **not** being implemented right now:
 
 | Item | Recommendation | Why deferred |
 |------|-----------------|---------------|
 | Secrets Manager | [REC-02](RECOMMENDATIONS.md#rec-02-implement-a-secrets-manager) | Secrets stay in gitignored `.env` files on disk for now. Revisit if the host becomes shared/multi-tenant or compliance requirements change. |
-| Private-service port restriction (Tailscale-only `10000–10050`) | [REC-07](RECOMMENDATIONS.md#rec-07-restrict-internal-only-services--remove-direct-host-port-exposure) | The port range is reserved and documented above, but the actual Tailscale/firewall enforcement is not yet in place. |
 
 All other recommendations are tracked as issues in the GitHub repository.
 
@@ -105,13 +100,16 @@ All other recommendations are tracked as issues in the GitHub repository.
 
 | Type | Host Path | Purpose |
 |------|-----------|---------|
-| SSD (OS) | `/opt/appdata` | App config, databases, certificates |
-| HDD | `/mnt/storage-hdd` | Media, backups, game server assets |
+| SSD (OS) | `/srv/appdata` | App config, databases, certificates |
+| HDD | `/mnt/storage` | Media, backups, game server assets |
 
-Each stack uses:
-- `PATH_APPDATA` → `/opt/appdata/<stack-name>`
-- `PATH_STORAGE` → `/mnt/storage-hdd/<stack-name>`
-- `PATH_LOGS` → `/var/log/<stack-name>` (where applicable)
+Paths come from the global `stacks/.env`:
+- `APPDATA` → app config/state, stored per stack as `$APPDATA/<stack>/<service>`
+- `STORAGE` → bulk data (media, downloads), e.g. `$STORAGE/media`, `$STORAGE/medialab/downloads`
+- `LOGGING` → host log directory, mounted read-only into Alloy only
+- `BACKUPS` → backup target
+
+Logging is centralised: containers log to stdout/stderr, and Alloy ships everything to Loki (see [monitoring](stacks/monitoring/README.md#logging-policy)).
 
 ---
 
@@ -129,39 +127,22 @@ Each stack uses:
 docker network create public-net
 ```
 
-### 2. Set up environment files
+### 2. Bootstrap (once, on the server)
 
-Copy the example env file for each stack you want to deploy and fill in the values:
+Needs Docker + Compose v2, git, openssl and Tailscale. This clones the repo to `/etc/komodo/repos/infrastructure`, creates the gitignored `.env` files Komodo itself needs (with random secrets), prepares data directories and starts the `management` stack:
 
 ```bash
-make setup
+export DOMAIN=example.com            # TAILSCALE_IP is detected from `tailscale ip -4`
+sudo -E ./scripts/bootstrap.sh       # or curl the script from GitHub and pipe it to `sudo -E bash`
 ```
 
-Or manually:
+### 3. Let Komodo take over
+
+Komodo is reachable at `http://<tailscale-ip>:9120` (and `https://management.<domain>` once ingress is up). Create one Resource Sync pointing at `stacks/management/config/komodo`; it declares the server, this repo and every stack except `management`. Paste each stack's environment variables (from its `.env.example`) into the stack's Environment field in Komodo. Details: [management README](stacks/management/README.md).
+
+### Useful commands (without Komodo)
 
 ```bash
-cp stacks/.env.example stacks/ingress/.env
-# edit stacks/ingress/.env
-```
-
-### 3. Deploy stacks (recommended order)
-
-```bash
-make up STACK=ingress
-make up STACK=base
-make up STACK=monitoring
-make up STACK=logging
-make up STACK=medialab
-make up STACK=automation
-make up STACK=pelican
-```
-
-### Useful commands
-
-```bash
-make up    STACK=<name>   # Start a stack
-make down  STACK=<name>   # Stop a stack
-make logs  STACK=<name>   # Follow logs
-make pull  STACK=<name>   # Pull latest images for a stack
-make pull                  # Pull latest images for ALL stacks
+docker compose -f stacks/<name>/compose.yaml --env-file stacks/.env --env-file stacks/<name>/.env up -d
+docker compose -f stacks/<name>/compose.yaml --env-file stacks/.env --env-file stacks/<name>/.env logs -f
 ```

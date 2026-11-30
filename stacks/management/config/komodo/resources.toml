@@ -1,0 +1,131 @@
+# Komodo Resource Sync - declares the homelab server, this repo and every stack
+# EXCEPT `management` (Komodo itself is started by scripts/bootstrap.sh and is
+# deliberately not declared here, so Komodo never touches its own stack).
+#
+# Environment variables are NOT declared here: paste the global block
+# (stacks/.env.example) plus the stack's own .env.example into each stack's
+# "Environment" field in Komodo. Fields omitted from this file are left as-is.
+#
+# Keep the sync itself non-destructive: delete = false, managed = false.
+
+[[server]]
+name = "homelab"
+description = "Homelab Docker host (Periphery connects outbound to Core)"
+tags = []
+
+[server.config]
+enabled = true
+
+# Public repo, cloned by bootstrap.sh to ${PERIPHERY_ROOT_DIRECTORY}/repos/infrastructure
+[[repo]]
+name = "infrastructure"
+description = "This repository"
+tags = []
+
+[repo.config]
+server = "homelab"
+git_provider = "github.com"
+git_https = true
+repo = "heldertheking/infrastructure"
+branch = "master"
+webhook_enabled = true
+
+##
+# Stacks. Project name = stack name, so Alloy labels logs with stack="<name>".
+# ingress is managed too, but without auto-update: if it breaks, reach Komodo
+# over Tailscale (http://<tailscale-ip>:9120) and fix it from there.
+##
+
+[[stack]]
+name = "ingress"
+description = "Traefik, cloudflared, docker-socket-proxy"
+tags = ["core"]
+deploy = true
+
+[stack.config]
+server = "homelab"
+linked_repo = "infrastructure"
+run_directory = "stacks/ingress"
+file_paths = ["compose.yaml"]
+webhook_enabled = true
+poll_for_updates = true
+auto_update = false
+
+[[stack]]
+name = "monitoring"
+description = "Homepage, Uptime Kuma, Grafana, Loki, Prometheus, Alloy"
+tags = ["core"]
+deploy = true
+after = ["ingress"]
+
+[stack.config]
+server = "homelab"
+linked_repo = "infrastructure"
+run_directory = "stacks/monitoring"
+file_paths = ["compose.yaml"]
+webhook_enabled = true
+poll_for_updates = true
+auto_update = true
+
+[[stack]]
+name = "medialab"
+description = "Jellyfin, Seerr, Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd"
+tags = ["apps"]
+deploy = true
+after = ["ingress"]
+
+[stack.config]
+server = "homelab"
+linked_repo = "infrastructure"
+run_directory = "stacks/medialab"
+file_paths = ["compose.yaml"]
+webhook_enabled = true
+poll_for_updates = true
+auto_update = true
+
+[[stack]]
+name = "automation"
+description = "n8n, Ollama, docker-socket-proxy"
+tags = ["apps"]
+deploy = true
+after = ["ingress"]
+
+[stack.config]
+server = "homelab"
+linked_repo = "infrastructure"
+run_directory = "stacks/automation"
+file_paths = ["compose.yaml"]
+webhook_enabled = true
+poll_for_updates = true
+auto_update = true
+
+[[stack]]
+name = "pelican"
+description = "Pelican panel + wings, MariaDB, Redis"
+tags = ["apps"]
+deploy = true
+after = ["ingress"]
+
+[stack.config]
+server = "homelab"
+linked_repo = "infrastructure"
+run_directory = "stacks/pelican"
+file_paths = ["compose.yaml"]
+webhook_enabled = true
+poll_for_updates = true
+auto_update = true
+
+# The sync itself (self-managed once created). Create this one by hand first;
+# see stacks/management/README.md.
+[[resource_sync]]
+name = "homelab-sync"
+description = "Syncs stacks/management/config/komodo from the repo"
+tags = []
+
+[resource_sync.config]
+linked_repo = "infrastructure"
+resource_path = ["stacks/management/config/komodo"]
+managed = false
+delete = false
+include_resources = true
+webhook_enabled = true

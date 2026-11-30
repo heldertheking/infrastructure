@@ -3,6 +3,8 @@ services:
     image: n8nio/n8n:latest
     container_name: n8n
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:5678/healthz || exit 1"]
       interval: 30s
@@ -10,16 +12,14 @@ services:
       retries: 5
       start_period: 30s
     volumes:
-      - ${PATH_APPDATA}/n8n:/home/node/.n8n
-      - ${PATH_LOGS}/n8n:/home/node/logs
+      - ${APPDATA}/automation/n8n:/home/node/.n8n
     environment:
       - N8N_HOST=automation.${DOMAIN}
       - NODE_ENV=production
       - WEBHOOK_URL=https://automation.${DOMAIN}/
       - DOCKER_HOST=tcp://docker-proxy-automation:2375
       - N8N_LOG_LEVEL=info
-      - N8N_LOG_OUTPUT=file,outputs
-      - N8N_LOG_FILE_LOCATION=/home/node/logs/n8n.log
+      - N8N_LOG_OUTPUT=console
       - N8N_TRUST_PROXY=true
       - N8N_PROXY_HOPS=1
     networks:
@@ -39,12 +39,11 @@ services:
     image: ollama/ollama:latest
     container_name: ollama
     restart: unless-stopped
-    entrypoint: /bin/sh -c "ollama serve >> /root/logs/ollama.log 2>&1"
+    security_opt:
+      - no-new-privileges:true
     volumes:
-      - ${PATH_APPDATA}/ollama:/root/.ollama
-      - ${PATH_LOGS}/ollama:/root/logs
+      - ${APPDATA}/automation/ollama:/root/.ollama
     networks:
-      - public-net
       - automation-net
     deploy:
       resources:
@@ -55,6 +54,8 @@ services:
     image: tecnativa/docker-socket-proxy
     container_name: docker-proxy-automation
     restart: always
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro # Read-only access to host socket
     environment:
