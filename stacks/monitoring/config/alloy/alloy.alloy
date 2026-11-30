@@ -42,7 +42,7 @@ loki.source.docker "containers" {
 
 // ── Host log file collection ──────────────────────────────────────────────────
 local.file_match "host_logs" {
-  path_targets = [{"__path__" = "/var/log/host/**/*.log", "job" = "host"}]
+  path_targets = [{"__path__" = "/var/log/host/**/*.log", "__path_exclude__" = "/var/log/host/installer/**", "job" = "host"}]
 }
 
 loki.source.file "host_logs" {
