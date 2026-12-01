@@ -4,8 +4,8 @@
 
 ## Services
 
-| Service | Image | Purpose |
-|---------|-------|---------|
+| Service         | Image                                          | Purpose                               |
+|-----------------|------------------------------------------------|---------------------------------------|
 | `homeassistant` | `ghcr.io/home-assistant/home-assistant:stable` | Home automation core, UI on port 8123 |
 
 ### How it is wired
@@ -26,15 +26,14 @@ flowchart LR
 
 ## Why it is different from the other stacks
 
-| Setting | Reason |
-|---------|--------|
-| `network_mode: host` | device discovery (mDNS, SSDP, DHCP, Chromecast, HomeKit) does not work across Docker bridges, and macvlan is not possible because the host is on Wi-Fi. The container therefore has no Docker network and **no Traefik labels**. |
-| Traefik file route | [`stacks/ingress/config/traefik/dynamic/homeassistant.yaml`](../ingress/config/traefik/dynamic/homeassistant.yaml) sends `home.$DOMAIN` to `host.docker.internal:8123`. Traefik gets that name from `extra_hosts: host-gateway` and the domain from its `DOMAIN` variable (Go template `{{ env "DOMAIN" }}`). |
-| `http.trusted_proxies` | [`config/homeassistant/configuration.yaml`](config/homeassistant/configuration.yaml) trusts the Docker address range; without it every proxied request gets `400 Bad Request`. |
-| `cap_add: NET_ADMIN, NET_RAW` | network discovery and Bluetooth. |
-| `/run/dbus` mount | Bluetooth goes through the host's `bluetoothd` over D-Bus. |
-| `apparmor=unconfined` | the host's D-Bus daemon refuses messages from Docker's default AppArmor profile (`AccessDenied ... AppArmor policy prevents this sender`), which breaks Bluetooth. Only this container is unconfined; `no-new-privileges` stays on. |
-| `configuration.yaml` read-only from git | the declarative part is versioned. UI-managed files (`automations.yaml`, `scenes.yaml`, `scripts.yaml`, `.storage/`) stay in `$APPDATA/home-assistant/config`. |
+| Setting                                 | Reason                                                                                                                                                                                                                              |
+|-----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `network_mode: host`                    | device discovery (mDNS, SSDP, DHCP, Chromecast, HomeKit) does not work across Docker bridges, and macvlan is not possible because the host is on Wi-Fi. The container therefore has no Docker network and **no Traefik labels**.    |
+| `http.trusted_proxies`                  | [`config/homeassistant/configuration.yaml`](config/homeassistant/configuration.yaml) trusts the Docker address range; without it every proxied request gets `400 Bad Request`.                                                      |
+| `cap_add: NET_ADMIN, NET_RAW`           | network discovery and Bluetooth.                                                                                                                                                                                                    |
+| `/run/dbus` mount                       | Bluetooth goes through the host's `bluetoothd` over D-Bus.                                                                                                                                                                          |
+| `apparmor=unconfined`                   | the host's D-Bus daemon refuses messages from Docker's default AppArmor profile (`AccessDenied ... AppArmor policy prevents this sender`), which breaks Bluetooth. Only this container is unconfined; `no-new-privileges` stays on. |
+| `configuration.yaml` read-only from git | the declarative part is versioned. UI-managed files (`automations.yaml`, `scenes.yaml`, `scripts.yaml`, `.storage/`) stay in `$APPDATA/home-assistant/config`.                                                                      |
 
 ## Prerequisites
 
@@ -81,8 +80,8 @@ Works with the host's built-in Intel adapter (BLE sensors and thermometers). Ran
 
 ## Exposed ports
 
-| Port | Binding | Purpose |
-|------|---------|---------|
+| Port   | Binding                               | Purpose                                                                                                               |
+|--------|---------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
 | `8123` | all host interfaces (host networking) | Home Assistant UI. Public access goes through Traefik; the LAN can also reach it directly, which the mobile app uses. |
 
 Host networking also opens the discovery ports Home Assistant needs (mDNS `5353`, SSDP `1900`, and the ports of enabled integrations) on the LAN interface.

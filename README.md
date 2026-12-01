@@ -20,15 +20,15 @@ flowchart LR
 
 ## Stacks
 
-| Stack | Services | Docs |
-|-------|----------|------|
-| [`ingress`](stacks/ingress/) | Traefik, cloudflared, docker-socket-proxy | [README](stacks/ingress/README.md) |
-| [`management`](stacks/management/) | Komodo (Core, Periphery, MongoDB) | [README](stacks/management/README.md) |
-| [`monitoring`](stacks/monitoring/) | Homepage, Uptime Kuma, Grafana, Loki, Prometheus, Alloy, docker-socket-proxy | [README](stacks/monitoring/README.md) |
-| [`medialab`](stacks/medialab/) | Jellyfin, Seerr, Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd | [README](stacks/medialab/README.md) |
-| [`automation`](stacks/automation/) | n8n, Ollama, docker-socket-proxy | [README](stacks/automation/README.md) |
-| [`pelican`](stacks/pelican/) | Pelican panel + wings, MariaDB, Redis | [README](stacks/pelican/README.md) |
-| [`home-assistant`](stacks/home-assistant/) | Home Assistant (host network, Bluetooth, Zigbee/Z-Wave ready) | [README](stacks/home-assistant/README.md) |
+| Stack                                      | Services                                                                     | Docs                                      |
+|--------------------------------------------|------------------------------------------------------------------------------|-------------------------------------------|
+| [`ingress`](stacks/ingress/)               | Traefik, cloudflared, docker-socket-proxy                                    | [README](stacks/ingress/README.md)        |
+| [`management`](stacks/management/)         | Komodo (Core, Periphery, MongoDB)                                            | [README](stacks/management/README.md)     |
+| [`monitoring`](stacks/monitoring/)         | Homepage, Uptime Kuma, Grafana, Loki, Prometheus, Alloy, docker-socket-proxy | [README](stacks/monitoring/README.md)     |
+| [`medialab`](stacks/medialab/)             | Jellyfin, Seerr, Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd                   | [README](stacks/medialab/README.md)       |
+| [`automation`](stacks/workflow/)         | n8n, Ollama, docker-socket-proxy                                             | [README](stacks/workflow/README.md)     |
+| [`pelican`](stacks/pelican/)               | Pelican panel + wings, MariaDB, Redis                                        | [README](stacks/pelican/README.md)        |
+| [`home-assistant`](stacks/home-assistant/) | Home Assistant (host network, Bluetooth, Zigbee/Z-Wave ready)                | [README](stacks/home-assistant/README.md) |
 
 ## Principles
 
@@ -40,14 +40,14 @@ flowchart LR
 
 ## Documentation
 
-| | |
-|---|---|
-| [Architecture](docs/architecture.md) | system, network, request, observability, deployment and storage diagrams |
-| [Komodo & GitOps](docs/komodo.md) | bootstrap, sync, day-to-day workflow, recovery |
-| [Configuration](docs/configuration.md) | every variable, Komodo Variable, path, port and config file |
-| [Security](docs/security.md) | exposure map, hardening, open to-dos |
-| [Stack & service conventions](docs/stack-and-service-definition.md) | how to add a service or a stack |
-| [Troubleshooting](docs/troubleshooting.md) | real incidents and their fixes |
+|                                                                     |                                                                          |
+|---------------------------------------------------------------------|--------------------------------------------------------------------------|
+| [Architecture](docs/architecture.md)                                | system, network, request, observability, deployment and storage diagrams |
+| [Komodo & GitOps](docs/komodo.md)                                   | bootstrap, sync, day-to-day workflow, recovery                           |
+| [Configuration](docs/configuration.md)                              | every variable, Komodo Variable, path, port and config file              |
+| [Security](docs/security.md)                                        | exposure map, hardening, open to-dos                                     |
+| [Stack & service conventions](docs/stack-and-service-definition.md) | how to add a service or a stack                                          |
+| [Troubleshooting](docs/troubleshooting.md)                          | real incidents and their fixes                                           |
 
 ## Quick start
 
@@ -79,28 +79,28 @@ docker compose -f stacks/<name>/compose.yaml \
 
 ## Network topology
 
-| Network | Purpose |
-|---------|---------|
-| `public-net` (external) | everything Traefik routes to, cloudflared, Komodo Core, Alloy |
-| `ingress-net` | Traefik ↔ docker-socket-proxy |
-| `management-net` | Komodo Core ↔ Periphery ↔ MongoDB |
-| `monitoring-net` · `media-net` · `automation-net` · `pelican-net` | stack internals |
+| Network                                                           | Purpose                                                       |
+|-------------------------------------------------------------------|---------------------------------------------------------------|
+| `public-net` (external)                                           | everything Traefik routes to, cloudflared, Komodo Core, Alloy |
+| `ingress-net`                                                     | Traefik ↔ docker-socket-proxy                                 |
+| `management-net`                                                  | Komodo Core ↔ Periphery ↔ MongoDB                             |
+| `monitoring-net` · `media-net` · `automation-net` · `pelican-net` | stack internals                                               |
 
 `public-net` is created by `scripts/bootstrap.sh`. Details and diagram: [architecture](docs/architecture.md#2-networks).
 
 ## Ports
 
-| Binding | Service | Access |
-|---------|---------|--------|
-| `80` | Traefik | public, via Cloudflare Tunnel |
-| `${TAILSCALE_IP}:81` | Traefik dashboard | tailnet only |
-| `${TAILSCALE_IP}:9120` | Komodo | tailnet only |
-| `${TAILSCALE_IP}:10000–10050` | private services (Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd, …) | tailnet only |
+| Binding                       | Service                                                         | Access                        |
+|-------------------------------|-----------------------------------------------------------------|-------------------------------|
+| `80`                          | Traefik                                                         | public, via Cloudflare Tunnel |
+| `${TAILSCALE_IP}:81`          | Traefik dashboard                                               | tailnet only                  |
+| `${TAILSCALE_IP}:9120`        | Komodo                                                          | tailnet only                  |
+| `${TAILSCALE_IP}:10000–10050` | private services (Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd, …) | tailnet only                  |
 
 ## Storage
 
-| Type | Path | Purpose |
-|------|------|---------|
-| SSD (OS) | `/srv/appdata` (`$APPDATA`) | app config, databases, `$APPDATA/<stack>/<service>` |
-| HDD | `/mnt/storage` (`$STORAGE`) | media library, downloads, backups |
-| Host logs | `/var/log` (`$LOGGING`) | read-only, Alloy only |
+| Type      | Path                        | Purpose                                             |
+|-----------|-----------------------------|-----------------------------------------------------|
+| SSD (OS)  | `/srv/appdata` (`$APPDATA`) | app config, databases, `$APPDATA/<stack>/<service>` |
+| HDD       | `/mnt/storage` (`$STORAGE`) | media library, downloads, backups                   |
+| Host logs | `/var/log` (`$LOGGING`)     | read-only, Alloy only                               |

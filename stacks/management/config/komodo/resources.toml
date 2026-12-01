@@ -119,7 +119,7 @@ poll_for_updates = true
 auto_update = true
 
 [[stack]]
-name = "automation"
+name = "workflow"
 description = "n8n, Ollama, docker-socket-proxy"
 tags = ["apps"]
 deploy = true
@@ -128,7 +128,7 @@ after = ["ingress"]
 [stack.config]
 server = "homelab"
 linked_repo = "infrastructure"
-run_directory = "stacks/automation"
+run_directory = "stacks/workflow"
 file_paths = ["compose.yaml"]
 environment ="""
 APPDATA=[[APPDATA]]
