@@ -76,3 +76,17 @@ prometheus.remote_write "default" {
     url = "http://prometheus:9090/api/v1/write"
   }
 }
+
+prometheus.scrape "medialab" {
+    job_name = "medialab"
+    targets = [
+        {"__address__" = "sabnzbd-metrics:9711", "app" = "sabnzbd"},
+        {"__address__" = "bazarr-metrics:9712", "app" = "bazarr"},
+        {"__address__" = "sonarr-metrics:9707", "app" = "sonarr"},
+        {"__address__" = "radarr-metrics:9708", "app" = "radarr"},
+        {"__address__" = "prowlarr-metrics:9710", "app" = "prowlarr"},
+        {"__address__" = "jellyfin-metrics:9594", "app" = "jellyfin"},
+    ]
+    scrape_interval = "45s"
+    forward_to = [prometheus.remote_write.default.receiver]
+}

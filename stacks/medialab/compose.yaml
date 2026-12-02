@@ -32,6 +32,22 @@ services:
       - "traefik.http.routers.jellyfin.entrypoints=web"
       - "traefik.http.services.jellyfin.loadbalancer.server.port=8096"
 
+  jellyfin-metrics:
+    image: rebelcore/jellyfin-exporter
+    container_name: jellyfin-metrics
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - '--jellyfin.address=http://jellyfin:8096'
+      - '--jellyfin.token=${JELLYFIN_TOKEN}'
+      - '--collector.transcoding'
+    depends_on:
+      - jellyfin
+    networks:
+      - media-net
+      - monitoring-net
+
   seerr:
     image: ghcr.io/seerr-team/seerr:latest
     container_name: seerr
@@ -69,6 +85,23 @@ services:
     networks:
       - media-net
 
+  prowlarr-metrics:
+    image: ghcr.io/onedr0p/exportarr:v2.3
+    container_name: prowlarr-metrics
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: [ "prowlarr" ]
+    depends_on:
+      - prowlarr
+    environment:
+      PORT: 9710
+      URL: "http://prowlarr:9696"
+      API_KEY: ${PROWLARR_API_KEY}
+    networks:
+      - media-net
+      - monitoring-net
+
   radarr:
     image: lscr.io/linuxserver/radarr:latest
     container_name: radarr
@@ -88,6 +121,23 @@ services:
     networks:
       - media-net
 
+  radarr-metrics:
+    image: ghcr.io/onedr0p/exportarr:v2.3
+    container_name: radarr-metrics
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: [ "radarr" ]
+    depends_on:
+      - radarr
+    environment:
+      PORT: 9708
+      URL: "http://radarr:7878"
+      API_KEY: ${RADARR_API_KEY}
+    networks:
+      - media-net
+      - monitoring-net
+
   sonarr:
     image: lscr.io/linuxserver/sonarr:latest
     container_name: sonarr
@@ -106,6 +156,23 @@ services:
       PGID: ${PGID}
     networks:
       - media-net
+
+  sonarr-metrics:
+    image: ghcr.io/onedr0p/exportarr:v2.3
+    container_name: sonarr-metrics
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: [ "sonarr" ]
+    depends_on:
+      - sonarr
+    environment:
+      PORT: 9707
+      URL: "http://sonarr:8989"
+      API_KEY: ${SONARR_API_KEY}
+    networks:
+      - media-net
+      - monitoring-net
 
   bazarr:
     image: lscr.io/linuxserver/bazarr:latest
@@ -128,6 +195,23 @@ services:
     networks:
       - media-net
 
+  bazarr-metrics:
+    image: ghcr.io/onedr0p/exportarr:v2.3
+    container_name: bazarr-metrics
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: [ "bazarr" ]
+    depends_on:
+      - bazarr
+    environment:
+      PORT: 9712
+      URL: "http://bazarr:6767"
+      API_KEY: ${BAZARR_API_KEY}
+    networks:
+      - media-net
+      - monitoring-net
+
   sabnzbd:
     image: lscr.io/linuxserver/sabnzbd:latest
     container_name: sabnzbd
@@ -145,10 +229,30 @@ services:
     networks:
       - media-net
 
+  sabnzbd-metrics:
+    image: ghcr.io/onedr0p/exportarr:v2.3
+    container_name: sabnzbd-metrics
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: [ "sabnzbd" ]
+    depends_on:
+      - sabnzbd
+    environment:
+      PORT: 9711
+      URL: "http://sabnzbd:8080"
+      API_KEY: ${SABNZBD_API_KEY}
+    networks:
+      - media-net
+      - monitoring-net
+
 networks:
   media-net:
     name: media-net
     driver: bridge
   public-net:
     name: public-net
+    external: true
+  monitoring-net:
+    name: monitoring-net
     external: true
