@@ -33,7 +33,7 @@ services:
     ports:
       - "127.0.0.1:1883:1883"
     volumes:
-      - ${APPDATA}/mosquitto/config:/mosquitto/config
+      - ./config/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ${APPDATA}/mosquitto/data:/mosquitto/data
       - ${APPDATA}/mosquitto/log:/mosquitto/log
     healthcheck:
