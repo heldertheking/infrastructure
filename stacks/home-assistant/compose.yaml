@@ -23,8 +23,60 @@ services:
       timeout: 5s
       retries: 5
       start_period: 120s
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    networks:
+      - smarthome-net
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - ${APPDATA}/mosquitto/config:/mosquitto/config
+      - ${APPDATA}/mosquitto/data:/mosquitto/data
+      - ${APPDATA}/mosquitto/log:/mosquitto/log
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/#", "-C", "1", "-i", "healthcheck", "-W", "3"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    labels:
+      - "traefik.enable=false"
+
+  zigbee2mqtt:
+    image: koenkk/zigbee2mqtt:latest
+    container_name: zigbee2mqtt
+    restart: unless-stopped
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - public-net
+      - smarthome-net
+    environment:
+      TZ: ${TZ}
+      ZIGBEE2MQTT_CONFIG_MQTT_SERVER: mqtt://mosquitto:1883
+    volumes:
+      - ${APPDATA}/zigbee2mqtt/data:/app/data
+      - /run/udev:/run/udev:ro
+    devices:
+      - /dev/serial/by-id/usb-SONOFF_SONOFF_Dongle_Plus_MG24_7004eeab4375f011b614a32f1045c30f-if00-port0:/dev/ttyUSB0
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.homeassistant.rule=Host(`home.${DOMAIN}`)"
-      - "traefik.http.routers.homeassistant.entrypoints=web"
-      - "traefik.http.services.homeassistant.loadbalancer.server.port=8123"
+      - "traefik.docker.network=public-net"
+      - "traefik.http.routers.zigbee2mqtt.rule=Host(`z2m.${DOMAIN}`)"
+      - "traefik.http.routers.zigbee2mqtt.entrypoints=web"
+      - "traefik.http.services.zigbee2mqtt.loadbalancer.server.port=8080"
+
+networks:
+  public-net:
+    external: true
+  smarthome-net:
+    driver: bridge
