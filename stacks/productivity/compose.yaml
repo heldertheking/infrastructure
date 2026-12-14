@@ -11,7 +11,7 @@ services:
     environment:
       TZ: ${TZ}
       KANEO_CLIENT_URL: https://tasks.${DOMAIN}
-      DATABASE_URL: postgresql://kaneo:${PRODUCTIVITY_DB_KANEO_PASSWORD}@productivity-db:5432/kaneo
+      DATABASE_URL: postgresql://kaneo:${PRODUCTIVITY_DB_PASSWORD}@productivity-db:5432/kaneo
       AUTH_SECRET: ${PRODUCTIVITY_KANEO_AUTH_SECRET}
       DISABLE_REGISTRATION: "true"
       KANEO_ALLOW_PRIVATE_WEBHOOK_DESTINATIONS: "true"
@@ -34,36 +34,6 @@ services:
       - "traefik.http.services.kaneo.loadbalancer.server.port=5173"
       - "traefik.docker.network=public-net"
 
-  docmost:
-    image: docmost/docmost:latest
-    container_name: docmost
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    depends_on:
-      productivity-db:
-        condition: service_healthy
-      docmost-redis:
-        condition: service_healthy
-    volumes:
-      - ${APPDATA}/productivity/docmost:/app/data/storage
-    environment:
-      TZ: ${TZ}
-      APP_URL: https://wiki.${DOMAIN}
-      APP_SECRET: ${PRODUCTIVITY_DOCMOST_APP_SECRET}
-      DATABASE_URL: postgresql://docmost:${PRODUCTIVITY_DB_DOCMOST_PASSWORD}@productivity-db:5432/docmost
-      REDIS_URL: redis://docmost-redis:6379
-      DISABLE_TELEMETRY: "true"
-    networks:
-      - productivity-net
-      - public-net
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.docmost.rule=Host(`wiki.${DOMAIN}`)"
-      - "traefik.http.routers.docmost.entrypoints=web"
-      - "traefik.http.services.docmost.loadbalancer.server.port=3000"
-      - "traefik.docker.network=public-net"
-
   productivity-db:
     image: postgres:16-alpine
     container_name: productivity-db
@@ -71,36 +41,17 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U kaneo -d kaneo"]
       interval: 10s
       timeout: 5s
       retries: 5
     volumes:
       - ${APPDATA}/productivity/postgres:/var/lib/postgresql/data
-      - ./init-dbs.sh:/docker-entrypoint-initdb.d/init-dbs.sh:ro
     environment:
       TZ: ${TZ}
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${PRODUCTIVITY_DB_ROOT_PASSWORD}
-      PRODUCTIVITY_DB_KANEO_PASSWORD: ${PRODUCTIVITY_DB_KANEO_PASSWORD}
-      PRODUCTIVITY_DB_DOCMOST_PASSWORD: ${PRODUCTIVITY_DB_DOCMOST_PASSWORD}
-    networks:
-      - productivity-net
-
-  docmost-redis:
-    image: redis:7-alpine
-    container_name: docmost-redis
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    volumes:
-      - ${APPDATA}/productivity/docmost-redis:/data
+      POSTGRES_USER: kaneo
+      POSTGRES_DB: kaneo
+      POSTGRES_PASSWORD: ${PRODUCTIVITY_DB_PASSWORD}
     networks:
       - productivity-net
 
