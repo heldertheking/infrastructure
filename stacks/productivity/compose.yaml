@@ -11,7 +11,7 @@ services:
     environment:
       TZ: ${TZ}
       KANEO_CLIENT_URL: https://tasks.${DOMAIN}
-      DATABASE_URL: postgresql://kaneo:${PRODUCTIVITY_DB_PASSWORD}@productivity-db:5432/kaneo
+      DATABASE_URL: postgresql://kaneo:${PRODUCTIVITY_DB_KANEO_PASSWORD}@productivity-db:5432/kaneo
       AUTH_SECRET: ${PRODUCTIVITY_KANEO_AUTH_SECRET}
       DISABLE_REGISTRATION: "true"
       KANEO_ALLOW_PRIVATE_WEBHOOK_DESTINATIONS: "true"
@@ -41,17 +41,18 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kaneo -d kaneo"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
     volumes:
       - ${APPDATA}/productivity/postgres:/var/lib/postgresql/data
+      - ./init-dbs.sh:/docker-entrypoint-initdb.d/init-dbs.sh:ro
     environment:
       TZ: ${TZ}
-      POSTGRES_USER: kaneo
-      POSTGRES_DB: kaneo
-      POSTGRES_PASSWORD: ${PRODUCTIVITY_DB_PASSWORD}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PRODUCTIVITY_DB_ROOT_PASSWORD}
+      PRODUCTIVITY_DB_KANEO_PASSWORD: ${PRODUCTIVITY_DB_KANEO_PASSWORD}
     networks:
       - productivity-net
 

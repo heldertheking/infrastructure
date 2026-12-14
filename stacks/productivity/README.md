@@ -5,9 +5,9 @@ Task tracking (Kaneo).
 | Service | URL | Purpose |
 |---------|-----|---------|
 | `kaneo` | `https://tasks.$DOMAIN` | Tickets/projects, GitHub sync, per-project webhooks |
-| `productivity-db` | internal | Postgres 16 |
+| `productivity-db` | internal | Postgres 16, database for Kaneo (created by `init-dbs.sh` on first start) |
 
-Data lives in `$APPDATA/productivity/`.
+Data lives in `$APPDATA/productivity/`. `init-dbs.sh` only runs when `postgres/` is empty.
 
 ## Variables
 
@@ -15,7 +15,9 @@ Every stack-specific variable is named `PRODUCTIVITY_<SERVICE>_<VARIABLE>` and t
 
 | Variable | What it is | How to get it |
 |----------|-----------|---------------|
-| `PRODUCTIVITY_DB_PASSWORD` | Postgres password for the `kaneo` user | `openssl rand -hex 24` |
+| `PRODUCTIVITY_DB_ROOT_PASSWORD` | Postgres superuser password | `openssl rand -hex 24` |
+| `PRODUCTIVITY_DB_KANEO_PASSWORD` | `kaneo` DB role password | `openssl rand -hex 24` |
+| `PRODUCTIVITY_KANEO_AUTH_SECRET` | Kaneo session signing key | `openssl rand -hex 32` |
 | `PRODUCTIVITY_KANEO_NOTIFICATION_SECRET` | Encrypts stored webhook secrets; never change it afterwards | `openssl rand -hex 32` |
 | `PRODUCTIVITY_KANEO_GITHUB_OAUTH_CLIENT_ID` | GitHub OAuth App client ID | GitHub OAuth App |
 | `PRODUCTIVITY_KANEO_GITHUB_OAUTH_CLIENT_SECRET` | GitHub OAuth App client secret | GitHub OAuth App |
