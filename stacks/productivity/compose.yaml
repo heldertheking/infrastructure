@@ -1,0 +1,116 @@
+services:
+  kaneo:
+    image: ghcr.io/usekaneo/kaneo:latest
+    container_name: kaneo
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      productivity-db:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ}
+      KANEO_CLIENT_URL: https://tasks.${DOMAIN}
+      DATABASE_URL: postgresql://kaneo:${KANEO_DB_PASSWORD}@productivity-db:5432/kaneo
+      AUTH_SECRET: ${KANEO_AUTH_SECRET}
+    networks:
+      - productivity-net
+      - public-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.kaneo.rule=Host(`tasks.${DOMAIN}`)"
+      - "traefik.http.routers.kaneo.entrypoints=web"
+      - "traefik.http.services.kaneo.loadbalancer.server.port=5173"
+      - "traefik.docker.network=public-net"
+
+  outline:
+    image: docker.getoutline.com/outlinewiki/outline:latest
+    container_name: outline
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      productivity-db:
+        condition: service_healthy
+      outline-redis:
+        condition: service_healthy
+    volumes:
+      - ${APPDATA}/productivity/outline/data:/var/lib/outline/data
+    environment:
+      TZ: ${TZ}
+      NODE_ENV: production
+      URL: https://wiki.${DOMAIN}
+      PORT: 3000
+      SECRET_KEY: ${OUTLINE_SECRET_KEY}
+      UTILS_SECRET: ${OUTLINE_UTILS_SECRET}
+      DATABASE_URL: postgres://outline:${OUTLINE_DB_PASSWORD}@productivity-db:5432/outline
+      PGSSLMODE: disable
+      REDIS_URL: redis://outline-redis:6379
+      FILE_STORAGE: local
+      FILE_STORAGE_LOCAL_ROOT_DIR: /var/lib/outline/data
+      FILE_STORAGE_UPLOAD_MAX_SIZE: 26214400
+      FORCE_HTTPS: "true"
+      OIDC_CLIENT_ID: ${OUTLINE_OIDC_CLIENT_ID}
+      OIDC_CLIENT_SECRET: ${OUTLINE_OIDC_CLIENT_SECRET}
+      OIDC_AUTH_URI: ${OUTLINE_OIDC_AUTH_URI}
+      OIDC_TOKEN_URI: ${OUTLINE_OIDC_TOKEN_URI}
+      OIDC_USERINFO_URI: ${OUTLINE_OIDC_USERINFO_URI}
+      OIDC_USERNAME_CLAIM: ${OUTLINE_OIDC_USERNAME_CLAIM}
+      OIDC_DISPLAY_NAME: ${OUTLINE_OIDC_DISPLAY_NAME}
+      OIDC_SCOPES: ${OUTLINE_OIDC_SCOPES}
+    networks:
+      - productivity-net
+      - public-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.outline.rule=Host(`wiki.${DOMAIN}`)"
+      - "traefik.http.routers.outline.entrypoints=web"
+      - "traefik.http.services.outline.loadbalancer.server.port=3000"
+      - "traefik.docker.network=public-net"
+
+  productivity-db:
+    image: postgres:16-alpine
+    container_name: productivity-db
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ${APPDATA}/productivity/postgres:/var/lib/postgresql/data
+      - ./init-dbs.sh:/docker-entrypoint-initdb.d/init-dbs.sh:ro
+    environment:
+      TZ: ${TZ}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PRODUCTIVITY_DB_ROOT_PASSWORD}
+      KANEO_DB_PASSWORD: ${KANEO_DB_PASSWORD}
+      OUTLINE_DB_PASSWORD: ${OUTLINE_DB_PASSWORD}
+    networks:
+      - productivity-net
+
+  outline-redis:
+    image: redis:7-alpine
+    container_name: outline-redis
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ${APPDATA}/productivity/outline-redis:/data
+    networks:
+      - productivity-net
+
+networks:
+  productivity-net:
+    name: productivity-net
+    driver: bridge
+  public-net:
+    name: public-net
+    external: true

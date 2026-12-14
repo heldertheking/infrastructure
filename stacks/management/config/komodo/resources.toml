@@ -208,6 +208,32 @@ name = "homelab-sync"
 description = "Syncs stacks/management/config/komodo from the repo"
 tags = []
 
+[[stack]]
+name = "productivity"
+description = "Ticket system and wiki for tracking tasks."
+tags = ["apps"]
+deploy = true
+after = ["ingress"]
+
+[stack.config]
+server = "homelab"
+linked_repo = "infrastructure"
+run_directory = "stacks/productivity"
+file_paths = ["compose.yaml"]
+environment = """
+PRODUCTIVITY_DB_ROOT_PASSWORD=[[PRODUCTIVITY_DB_ROOT]]
+KANEO_DB_PASSWORD=[[PRODUCTIVITY_DB_KANEO]]
+OUTLINE_DB_PASSWORD=[[PRODUCTIVITY_DB_OUTLINE]]
+KANEO_AUTH_SECRET=[[PRODUCTIVITY_AUTH_KANEO]]
+OUTLINE_SECRET_KEY=[[PRODUCTIVITY_AUTH_OUTLINE]]
+OUTLINE_UTILS_SECRET=[[PRODUCTIVITY_AUTH_OUTLINE_UTILS]]
+GITHUB_CLIENT_ID=[[GITHUB_CLIENT_ID]]
+GITHUB_CLIENT_SECRET=[[GITHUB_CLIENT_SECRET]]
+"""
+webhook_enabled = true
+poll_for_updates = true
+auto_update = true
+
 [resource_sync.config]
 repo = "heldertheking/infrastructure"
 branch = "master"
