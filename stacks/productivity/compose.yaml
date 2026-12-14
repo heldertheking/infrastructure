@@ -13,6 +13,7 @@ services:
       KANEO_CLIENT_URL: https://tasks.${DOMAIN}
       DATABASE_URL: postgresql://kaneo:${KANEO_DB_PASSWORD}@productivity-db:5432/kaneo
       AUTH_SECRET: ${KANEO_AUTH_SECRET}
+      DISABLE_REGISTRATION: true
     networks:
       - productivity-net
       - public-net
