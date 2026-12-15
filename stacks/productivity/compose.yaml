@@ -69,15 +69,20 @@ services:
     cap_drop:
       - ALL
     depends_on:
-      - docker-proxy-agents
-      - ai-sandbox
+      kaneo:
+        condition: service_healthy
+      docker-proxy-agents:
+        condition: service_started
+      ai-sandbox:
+        condition: service_completed_successfully
     environment:
       TZ: ${TZ}
       DOCKER_HOST: tcp://docker-proxy-agents:2375
       SANDBOX_IMAGE: ai-sandbox:latest
       SANDBOX_NETWORK: agent-sandbox-net
       WEBHOOK_SECRET: ${PRODUCTIVITY_AGENTS_WEBHOOK_SECRET}
-      KANEO_API_URL: https://tasks.${DOMAIN}/api
+      # Internal path (same upstream Traefik routes tasks.${DOMAIN} to), avoids the Cloudflare round trip
+      KANEO_API_URL: http://kaneo:5173/api
       KANEO_API_KEY_CLAUDE: ${PRODUCTIVITY_AGENTS_KANEO_API_KEY_CLAUDE}
       KANEO_API_KEY_ANTIGRAVITY: ${PRODUCTIVITY_AGENTS_KANEO_API_KEY_ANTIGRAVITY}
       GITHUB_TOKEN: ${PRODUCTIVITY_AGENTS_GITHUB_TOKEN}

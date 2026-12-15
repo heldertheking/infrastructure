@@ -294,9 +294,17 @@ if (!cfg.secret || !cfg.kaneoApi || !Object.values(cfg.agents).some((a) => a.kan
 // Each agent key identifies its own Kaneo user: that is both its assignee id and part of the loop guard.
 for (const [name, a] of Object.entries(cfg.agents)) {
   if (!a.kaneoKey) continue;
-  kaneo('GET', '/user/me', undefined, name)
-    .then((u) => { botIds.add(u.id); cfg.assignees[u.id] = name; log(`agent ${name} = kaneo user ${u.id}`); })
-    .catch((e) => log(`user/me failed for ${name}: ${e.message}`));
+  (async () => {
+    for (let i = 1; i <= 12; i++) { // Kaneo may still be starting
+      try {
+        const u = await kaneo('GET', '/user/me', undefined, name);
+        botIds.add(u.id); cfg.assignees[u.id] = name; log(`agent ${name} = kaneo user ${u.id}`); return;
+      } catch (e) {
+        log(`user/me failed for ${name} (try ${i}/12): ${e.message.slice(0, 120)}`);
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+    }
+  })();
 }
 server.listen(cfg.port, () => log(`listening on :${cfg.port}, agents: ${Object.keys(cfg.agents).join(', ')}`));
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
