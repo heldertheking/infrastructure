@@ -73,7 +73,9 @@ async function runSandbox(name, agent, envVars, binds) {
       CapDrop: ['ALL'],
       SecurityOpt: ['no-new-privileges:true'],
       ReadonlyRootfs: true,
-      Tmpfs: { '/work': 'rw,exec,size=2g,uid=1000', '/home/agent': 'rw,exec,size=512m,uid=1000', '/tmp': 'rw,size=256m' },
+      Tmpfs: { '/work': 'rw,exec,size=2g,uid=1000', '/home/agent': 'rw,exec,size=512m,uid=1000',
+        // parent of the antigravity login mount: without it Docker creates ~/.gemini as root and agy cannot write ~/.gemini/config
+        '/home/agent/.gemini': 'rw,exec,size=64m,uid=1000', '/tmp': 'rw,size=256m' },
       Memory: cfg.memory, MemorySwap: cfg.memory,
       NanoCpus: Math.round(cfg.cpus * 1e9),
       PidsLimit: cfg.pids,
