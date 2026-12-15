@@ -1,11 +1,14 @@
 # Stack: productivity
 
-Task tracking (Kaneo).
+Task tracking (Kaneo) and AI agent orchestration (Claude Code, Antigravity).
 
 | Service | URL | Purpose |
 |---------|-----|---------|
 | `kaneo` | `https://tasks.$DOMAIN` | Tickets/projects, GitHub sync, per-project webhooks |
 | `productivity-db` | internal | Postgres 16, database for Kaneo (created by `init-dbs.sh` on first start) |
+| `ai-orchestration` | internal (`http://ai-orchestration:8080/webhook`) | Receives Kaneo webhooks, runs `claude` / `agy` in a one-shot sandbox container |
+| `docker-proxy-agents` | internal | Docker socket proxy: container create/start/wait/logs/kill/delete only |
+| `ai-sandbox` | none | Build-only; produces the sandbox image (exits immediately) |
 
 Data lives in `$APPDATA/productivity/`. `init-dbs.sh` only runs when `postgres/` is empty.
 
@@ -34,3 +37,65 @@ Every stack-specific variable is named `PRODUCTIVITY_<SERVICE>_<VARIABLE>` and t
 ## First run
 
 1. Deploy. Open `tasks.$DOMAIN` and create the first account (becomes instance admin); registration is disabled for everyone after that.
+
+## AI agents (`ai-orchestration/`)
+
+A small zero-dependency Node server. Kaneo sends project webhooks to it; it starts a throwaway container per job, which clones the repo, runs the CLI headless, pushes branch `ai/<agent>-<ticket#>`, and the result is posted back as a ticket comment.
+
+**Triggers** (Kaneo has no mention or "assigned" webhook event, so):
+- `task.comment_created` containing `@claude` or `@antigravity` runs that agent with the comment as the request.
+- `task.assignee_changed` to a Kaneo user listed in `PRODUCTIVITY_AGENTS_ASSIGNEES` runs that agent on the ticket.
+
+Comments posted by the server carry the tag `[ai-orchestration]` and are ignored, so agents cannot re-trigger themselves.
+
+### Variables
+
+| Variable | What it is |
+|----------|-----------|
+| `PRODUCTIVITY_AGENTS_WEBHOOK_SECRET` | `openssl rand -hex 32`; same value as the Kaneo webhook secret (HMAC `X-Kaneo-Signature`) |
+| `PRODUCTIVITY_AGENTS_KANEO_API_URL` | Kaneo API base, e.g. `https://tasks.<domain>/api` |
+| `PRODUCTIVITY_AGENTS_KANEO_API_KEY` | Kaneo API key of a dedicated "agent" user (Settings > Account > API Keys) |
+| `PRODUCTIVITY_AGENTS_BOT_USER_ID` | Optional: that user's id, extra loop guard (may be empty) |
+| `PRODUCTIVITY_AGENTS_ASSIGNEES` | JSON, Kaneo user id to agent, e.g. `{"<userId>":"claude"}`; `{}` to disable assignment trigger |
+| `PRODUCTIVITY_AGENTS_PROJECTS` | JSON, Kaneo project id to repo, e.g. `{"<projectId>":{"repo":"https://github.com/o/r.git","branch":"main"}}` |
+| `PRODUCTIVITY_AGENTS_ALERT_PROJECT_ID` | Kaneo project that receives re-login tickets |
+| `PRODUCTIVITY_AGENTS_ALERT_ASSIGNEE_ID` | Your Kaneo user id (`GET /api/user/me` shows it); the ticket is assigned to you |
+| `PRODUCTIVITY_AGENTS_ALERT_STATUS` | Column slug for the ticket, e.g. `to-do` (empty = `to-do`) |
+| `PRODUCTIVITY_AGENTS_GITHUB_TOKEN` | Fine-grained PAT, Contents read/write on the repos only |
+| `PRODUCTIVITY_AGENTS_ANTHROPIC_API_KEY` / `_CLAUDE_OAUTH_TOKEN` | Claude credentials (either; empty if unused) |
+| `PRODUCTIVITY_AGENTS_ANTIGRAVITY_API_KEY` | Gemini API key, exported to `agy` as `GEMINI_API_KEY` |
+
+Komodo Variables must exist even when empty.
+
+### Login instead of API keys
+
+Both CLIs can use a saved login on the host. The server bind-mounts `$APPDATA/productivity/agents/claude` at `~/.claude` and `$APPDATA/productivity/agents/antigravity` at `~/.gemini/antigravity-cli` (read-write so token refreshes persist) in the sandbox. Log in once on the server, using the sandbox image so versions match:
+
+```sh
+sudo mkdir -p $APPDATA/productivity/agents/{claude,antigravity} && sudo chown -R 1000:1000 $APPDATA/productivity/agents
+docker run -it --rm --entrypoint claude -v $APPDATA/productivity/agents/claude:/home/agent/.claude ai-sandbox:latest      # then /login
+docker run -it --rm --entrypoint agy -v $APPDATA/productivity/agents/antigravity:/home/agent/.gemini/antigravity-cli ai-sandbox:latest
+```
+
+Leave the matching API key variables empty. Notes: parallel sandboxes of one agent share one refresh token, so keep `MAX_CONCURRENT` low if you see auth errors; the headless Claude login can be replaced by `claude setup-token` into `PRODUCTIVITY_AGENTS_CLAUDE_OAUTH_TOKEN`, which doesn't rotate. A sandboxed agent can read its own login, which is the cost of this approach.
+
+### Re-login tickets
+
+When a sandbox run fails and its output looks like an expired or missing login (pattern `AUTH_ERR_RE` in `server.js`), the server creates a high-priority ticket "Re-login required: <agent>" assigned to `ALERT_ASSIGNEE_ID` with the fix command, and comments on the original ticket. Before creating, it looks in the alert project (`ALERT_PROJECT_ID`) for a ticket with the same title assigned to you that is not in a done/closed/archived/cancelled column, and skips creation if one exists, so restarts and repeat failures don't duplicate it. A short in-memory flag avoids re-querying on every failure and resets after that agent's next successful run. If the lookup fails it creates the ticket anyway.
+
+Detection is reactive: the CLIs refresh tokens themselves, so the real expiry only shows when a run fails. It is not a warning ahead of time, and an error message that the pattern misses will show up as an ordinary failed run.
+
+### Setup
+
+1. In Kaneo: project settings > Integrations > Generic webhook, URL `http://ai-orchestration:8080/webhook`, the secret above, events `task.comment_created` and `task.assignee_changed`.
+2. Set `DEBUG=1` on the service once and check the logs: Kaneo documents no field name for the new assignee in `task.assignee_changed`, so `route()` in `server.js` guesses several (`data.assigneeId`, `newAssigneeId`, ...). Adjust to what you see.
+
+### Isolation
+
+- Docker access is only via `docker-proxy-agents` (images, exec, networks, volumes, build, swarm all off). The proxy cannot filter request bodies, so the orchestrator itself hardcodes the sandbox config (no privileged, no binds, all caps dropped, read-only rootfs, tmpfs workdir, memory/CPU/PID limits, timeout, `no-new-privileges`). Treat the orchestrator as trusted code.
+- Sandboxes join `agent-sandbox-net` (not `productivity-net`) and get only the chosen agent's credentials. They do have outbound internet and can reach the LAN; add firewall rules on the host if that matters.
+- Agents run with permissions prompts disabled; the container is the boundary. Only give the GitHub token repos you are fine with an agent pushing branches to.
+
+### Unverified
+
+The `agy` flags (`-p`, `--dangerously-skip-permissions`), install script and `GEMINI_API_KEY`/`modelProvider` setup come from third-party blog posts, not Google docs. The sandbox build fails loudly if `agy` is not found.

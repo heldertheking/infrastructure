@@ -1,0 +1,279 @@
+'use strict';
+// ai-orchestration: receives Kaneo webhooks and runs a CLI agent in a one-shot Docker sandbox.
+// Zero dependencies (Node >= 20). Talks to Docker only through the socket proxy (DOCKER_HOST=tcp://host:port).
+const http = require('node:http');
+const crypto = require('node:crypto');
+
+const env = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' ? process.env[k] : d);
+const json = (k, d) => { try { return JSON.parse(env(k, d)); } catch (e) { console.error(`bad JSON in ${k}: ${e.message}`); process.exit(1); } };
+
+const cfg = {
+  port: Number(env('PORT', '8080')),
+  secret: env('WEBHOOK_SECRET', ''),
+  kaneoApi: env('KANEO_API_URL', '').replace(/\/$/, ''),
+  kaneoKey: env('KANEO_API_KEY', ''),
+  botUserId: env('BOT_USER_ID', ''),
+  docker: new URL(env('DOCKER_HOST', 'tcp://docker-proxy-agents:2375').replace(/^tcp:/, 'http:')),
+  image: env('SANDBOX_IMAGE', 'ai-sandbox:latest'),
+  network: env('SANDBOX_NETWORK', 'agent-sandbox-net'),
+  memory: Number(env('SANDBOX_MEMORY_MB', '2048')) * 1024 * 1024,
+  cpus: Number(env('SANDBOX_CPUS', '2')),
+  pids: Number(env('SANDBOX_PIDS', '512')),
+  timeoutMs: Number(env('SANDBOX_TIMEOUT_MIN', '30')) * 60_000,
+  maxConcurrent: Number(env('MAX_CONCURRENT', '2')),
+  githubToken: env('GITHUB_TOKEN', ''),
+  // handle -> { env: { VAR: value } } ; only the chosen agent's credentials enter its sandbox
+  agents: {
+    // authDir: host directory holding the CLI's saved login, bind-mounted rw at `authTarget` inside the sandbox
+    claude: { env: pick('ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'), authDir: env('CLAUDE_AUTH_DIR', ''), authTarget: '/home/agent/.claude' },
+    antigravity: { env: pick('GEMINI_API_KEY'), authDir: env('ANTIGRAVITY_AUTH_DIR', ''), authTarget: '/home/agent/.gemini/antigravity-cli' },
+  },
+  assignees: json('AGENT_ASSIGNEES', '{}'), // Kaneo user id -> agent handle
+  projects: json('AGENT_PROJECTS', '{}'),   // Kaneo project id -> { repo, branch }
+  alert: { projectId: env('ALERT_PROJECT_ID', ''), assigneeId: env('ALERT_ASSIGNEE_ID', ''), status: env('ALERT_STATUS', 'to-do') },
+  debug: env('DEBUG', '') === '1',
+};
+function pick(...names) { const o = {}; for (const n of names) if (process.env[n]) o[n] = process.env[n]; return o; }
+
+const SIGNATURE_TAG = '[ai-orchestration]';
+const MENTION_RE = new RegExp(`(^|[^\\w])@(${Object.keys(cfg.agents).join('|')})\\b`, 'i');
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+// ---------- Docker (via socket proxy) ----------
+function docker(method, path, body) {
+  return new Promise((resolve, reject) => {
+    const data = body ? JSON.stringify(body) : null;
+    const req = http.request({
+      host: cfg.docker.hostname, port: cfg.docker.port, method, path,
+      headers: data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {},
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        if (res.statusCode >= 400) return reject(new Error(`docker ${method} ${path} -> ${res.statusCode}: ${text.slice(0, 300)}`));
+        resolve(text);
+      });
+    });
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+async function runSandbox(name, agent, envVars, binds) {
+  const created = JSON.parse(await docker('POST', `/containers/create?name=${encodeURIComponent(name)}`, {
+    Image: cfg.image,
+    Tty: true, // merged raw log stream, no multiplex framing
+    Env: Object.entries(envVars).map(([k, v]) => `${k}=${v}`),
+    Labels: { 'ai-orchestration': 'sandbox', 'ai-orchestration.agent': agent },
+    HostConfig: {
+      NetworkMode: cfg.network,
+      CapDrop: ['ALL'],
+      SecurityOpt: ['no-new-privileges:true'],
+      ReadonlyRootfs: true,
+      Tmpfs: { '/work': 'rw,exec,size=2g,uid=1000', '/home/agent': 'rw,exec,size=512m,uid=1000', '/tmp': 'rw,size=256m' },
+      Memory: cfg.memory, MemorySwap: cfg.memory,
+      NanoCpus: Math.round(cfg.cpus * 1e9),
+      PidsLimit: cfg.pids,
+      Privileged: false, Binds: binds,
+    },
+  }));
+  const id = created.Id;
+  let timedOut = false;
+  try {
+    await docker('POST', `/containers/${id}/start`);
+    const timer = setTimeout(() => { timedOut = true; docker('POST', `/containers/${id}/kill`).catch(() => {}); }, cfg.timeoutMs);
+    const waited = JSON.parse(await docker('POST', `/containers/${id}/wait`));
+    clearTimeout(timer);
+    const logs = await docker('GET', `/containers/${id}/logs?stdout=1&stderr=1&tail=400`);
+    return { exitCode: waited.StatusCode, timedOut, logs };
+  } finally {
+    await docker('DELETE', `/containers/${id}?force=1&v=1`).catch((e) => log('cleanup failed', e.message));
+  }
+}
+
+// ---------- Kaneo API ----------
+async function kaneo(method, path, body) {
+  const res = await fetch(`${cfg.kaneoApi}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${cfg.kaneoKey}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error(`kaneo ${method} ${path} -> ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return res.json().catch(() => ({}));
+}
+// A failed run whose output looks like an expired/missing login opens one ticket for the admin.
+const AUTH_ERR_RE = /not logged in|please (run )?\/?(login|log in|sign in)|invalid[_ ](api[_ ]key|credentials|grant)|authentication[_ ](failed|error)|unauthori[sz]ed|\b401\b|token[^\n]{0,40}expired|expired[^\n]{0,40}token|re-?authenticate|\/login/i;
+const alerted = new Set(); // agents with an open re-login ticket; cleared by the next successful run
+const DONE_RE = /^(done|closed|archived|cancel+ed|completed|resolved)$/i;
+// Looks for an open ticket with this exact title, assigned to the admin, in the alert project.
+// The board response shape is not documented, so collect every {id,title} object in it.
+async function hasOpenAlert(title) {
+  const found = [];
+  const walk = (n) => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { if (n.id && n.title) found.push(n); Object.values(n).forEach(walk); } };
+  walk(await kaneo('GET', `/task/tasks/${cfg.alert.projectId}?page=1&limit=100`));
+  return found.some((t) => t.title === title
+    && (!cfg.alert.assigneeId || t.userId === cfg.alert.assigneeId)
+    && !DONE_RE.test(String(t.status || t.statusName || '')));
+}
+async function alertRelogin(agent, sample) {
+  if (alerted.has(agent)) return;
+  if (!cfg.alert.projectId) { log('auth failure for', agent, 'but ALERT_PROJECT_ID is not set'); return; }
+  const title = `Re-login required: ${agent} agent`;
+  alerted.add(agent);
+  try {
+    if (await hasOpenAlert(title)) { log('re-login ticket already open for', agent); return; }
+  } catch (e) { log('open-ticket lookup failed, creating anyway:', e.message); }
+  const t = cfg.agents[agent];
+  const how = t.authDir
+    ? `On the server run:\n\ndocker run -it --rm --entrypoint ${agent === 'claude' ? 'claude' : 'agy'} -v ${t.authDir}:${t.authTarget} ai-sandbox:latest\n\nand log in again (Claude: /login).`
+    : 'Update the API key / token variable for this agent in Komodo and redeploy the productivity stack.';
+  try {
+    await kaneo('POST', `/task/${cfg.alert.projectId}`, {
+      title,
+      description: `The ${agent} sandbox failed with what looks like an expired or missing login.\n\n${how}\n\nLast output:\n${String(sample).slice(-800)}\n\n${SIGNATURE_TAG}`,
+      priority: 'high',
+      status: cfg.alert.status,
+      ...(cfg.alert.assigneeId ? { userId: cfg.alert.assigneeId } : {}),
+    });
+    log('re-login ticket created for', agent);
+  } catch (e) { alerted.delete(agent); log('could not create re-login ticket', e.message); }
+}
+const comment = (taskId, text) => kaneo('POST', `/comment/${taskId}`, { content: `${text}\n\n${SIGNATURE_TAG}`.slice(0, 10000) });
+
+// ---------- Job handling ----------
+const running = new Set();
+const queue = [];
+let active = 0;
+
+function enqueue(job) {
+  const key = `${job.task.id}:${job.agent}`;
+  if (running.has(key)) { log('skip, already queued/running', key); return; }
+  running.add(key);
+  queue.push({ ...job, key });
+  pump();
+}
+function pump() {
+  while (active < cfg.maxConcurrent && queue.length) {
+    const job = queue.shift();
+    active++;
+    handle(job).catch((e) => log('job error', job.key, e.message)).finally(() => { active--; running.delete(job.key); pump(); });
+  }
+}
+
+function buildPrompt(job, full) {
+  const t = full || {};
+  return [
+    `You are working on ticket #${job.task.number}: ${job.task.title}`,
+    `Ticket URL: ${job.task.url || ''}`,
+    `Status: ${job.task.statusName || job.task.status || ''}`,
+    '',
+    'Description:',
+    t.description || '(none)',
+    '',
+    job.trigger === 'comment'
+      ? `You were mentioned in this comment by ${job.actor || 'a user'}; answer or act on it:\n${job.commentText}`
+      : 'You were assigned this ticket. Implement it.',
+    '',
+    'Work in the checked-out repository. If code changes are needed, commit them on the current branch and push it.',
+    'Finish with a short plain-text summary for the ticket comment: what you did, the branch name, and anything needing human attention.',
+    'Never print secrets.',
+  ].join('\n');
+}
+
+async function handle(job) {
+  const { task, agent } = job;
+  const project = cfg.projects[job.projectId];
+  if (!project) {
+    await comment(task.id, `@${agent} cannot run: project \`${job.projectId}\` has no repository configured in AGENT_PROJECTS.`);
+    return;
+  }
+  let full = null;
+  try { full = await kaneo('GET', `/task/${task.id}`); } catch (e) { log('task fetch failed', e.message); }
+
+  const branch = `ai/${agent}-${task.number}`;
+  const name = `sandbox-${agent}-${task.number}-${Date.now().toString(36)}`;
+  await comment(task.id, `${agent} started working on this (branch \`${branch}\`).`).catch((e) => log(e.message));
+  log('start', name);
+
+  try {
+    const r = await runSandbox(name, agent, {
+      AGENT: agent,
+      AGENT_PROMPT: buildPrompt(job, full),
+      REPO_URL: project.repo,
+      BASE_BRANCH: project.branch || 'main',
+      WORK_BRANCH: branch,
+      GITHUB_TOKEN: cfg.githubToken,
+      ...cfg.agents[agent].env,
+    }, cfg.agents[agent].authDir ? [`${cfg.agents[agent].authDir}:${cfg.agents[agent].authTarget}:rw`] : []);
+    const marker = r.logs.lastIndexOf('----RESULT----');
+    let out = (marker >= 0 ? r.logs.slice(marker + 14) : r.logs.slice(-3000)).trim();
+    // never echo configured secrets back into tickets
+    for (const v of [cfg.githubToken, ...Object.values(cfg.agents[agent].env)]) if (v) out = out.split(v).join('***');
+    if (r.exitCode === 0 && !r.timedOut) alerted.delete(agent);
+    if (r.exitCode !== 0 && !r.timedOut && AUTH_ERR_RE.test(out)) {
+      await alertRelogin(agent, out);
+      await comment(task.id, `${agent} could not run: its login has expired. A re-login ticket has been opened for the admin; mention @${agent} again afterwards.`);
+      return;
+    }
+    const status = r.timedOut ? 'timed out' : r.exitCode === 0 ? 'finished' : `failed (exit ${r.exitCode})`;
+    await comment(task.id, `${agent} ${status}.\n\n${out.slice(-6000) || '(no output)'}`);
+    log('done', name, status);
+  } catch (e) {
+    await comment(task.id, `${agent} could not run: ${e.message.slice(0, 300)}`).catch(() => {});
+    throw e;
+  }
+}
+
+// ---------- Webhook ----------
+function verify(raw, header) {
+  if (!cfg.secret) return false;
+  const expected = crypto.createHmac('sha256', cfg.secret).update(raw).digest('hex');
+  const a = Buffer.from(expected), b = Buffer.from(String(header || ''));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function route(ev) {
+  const task = ev.task || {};
+  if (ev.event === 'task.comment_created') {
+    const text = String(ev.data?.comment || '');
+    if (text.includes(SIGNATURE_TAG)) return null;              // our own comment
+    if (cfg.botUserId && ev.actor?.id === cfg.botUserId) return null;
+    const m = MENTION_RE.exec(text);
+    if (!m) return null;
+    return { agent: m[2].toLowerCase(), trigger: 'comment', commentText: text, actor: ev.actor?.name, task, projectId: ev.project?.id };
+  }
+  if (ev.event === 'task.assignee_changed') {
+    // exact field name for the new assignee is undocumented, so accept the likely candidates
+    const d = ev.data || {};
+    const id = d.assigneeId || d.newAssigneeId || d.newAssignee?.id || d.assignee?.id || d.to?.id || d.to;
+    const agent = cfg.assignees[id];
+    if (!agent || !cfg.agents[agent]) return null;
+    return { agent, trigger: 'assignment', actor: ev.actor?.name, task, projectId: ev.project?.id };
+  }
+  return null;
+}
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/healthz') { res.writeHead(200).end('ok'); return; }
+  if (req.method !== 'POST' || req.url !== '/webhook') { res.writeHead(404).end(); return; }
+  const chunks = []; let size = 0;
+  req.on('data', (c) => { size += c.length; if (size > 1_000_000) req.destroy(); else chunks.push(c); });
+  req.on('end', () => {
+    const raw = Buffer.concat(chunks);
+    if (!verify(raw, req.headers['x-kaneo-signature'])) { log('rejected: bad signature'); res.writeHead(401).end(); return; }
+    let ev;
+    try { ev = JSON.parse(raw.toString('utf8')); } catch { res.writeHead(400).end(); return; }
+    if (cfg.debug) log('event', JSON.stringify(ev));
+    res.writeHead(202).end();
+    try {
+      const job = route(ev);
+      if (job) enqueue(job); else log('ignored', ev.event);
+    } catch (e) { log('route error', e.message); }
+  });
+});
+
+if (!cfg.secret || !cfg.kaneoApi || !cfg.kaneoKey) { console.error('WEBHOOK_SECRET, KANEO_API_URL and KANEO_API_KEY are required'); process.exit(1); }
+server.listen(cfg.port, () => log(`listening on :${cfg.port}, agents: ${Object.keys(cfg.agents).join(', ')}`));
+process.on('SIGTERM', () => server.close(() => process.exit(0)));

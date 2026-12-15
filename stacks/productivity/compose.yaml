@@ -56,9 +56,94 @@ services:
     networks:
       - productivity-net
 
+  # Receives Kaneo webhooks (@claude/@antigravity mentions, assignment) and runs the CLI in a throwaway sandbox.
+  ai-orchestration:
+    build: ./ai-orchestration
+    image: ai-orchestration:latest
+    container_name: ai-orchestration
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    cap_drop:
+      - ALL
+    depends_on:
+      - docker-proxy-agents
+      - ai-sandbox
+    environment:
+      TZ: ${TZ}
+      DOCKER_HOST: tcp://docker-proxy-agents:2375
+      SANDBOX_IMAGE: ai-sandbox:latest
+      SANDBOX_NETWORK: agent-sandbox-net
+      WEBHOOK_SECRET: ${PRODUCTIVITY_AGENTS_WEBHOOK_SECRET}
+      KANEO_API_URL: ${PRODUCTIVITY_AGENTS_KANEO_API_URL}
+      KANEO_API_KEY: ${PRODUCTIVITY_AGENTS_KANEO_API_KEY}
+      BOT_USER_ID: ${PRODUCTIVITY_AGENTS_BOT_USER_ID}
+      AGENT_ASSIGNEES: ${PRODUCTIVITY_AGENTS_ASSIGNEES}
+      AGENT_PROJECTS: ${PRODUCTIVITY_AGENTS_PROJECTS}
+      GITHUB_TOKEN: ${PRODUCTIVITY_AGENTS_GITHUB_TOKEN}
+      ALERT_PROJECT_ID: ${PRODUCTIVITY_AGENTS_ALERT_PROJECT_ID}
+      ALERT_ASSIGNEE_ID: ${PRODUCTIVITY_AGENTS_ALERT_ASSIGNEE_ID}
+      ALERT_STATUS: ${PRODUCTIVITY_AGENTS_ALERT_STATUS}
+      # Host dirs with saved CLI logins (see README); used instead of API keys when present
+      CLAUDE_AUTH_DIR: ${APPDATA}/productivity/agents/claude
+      ANTIGRAVITY_AUTH_DIR: ${APPDATA}/productivity/agents/antigravity
+      ANTHROPIC_API_KEY: ${PRODUCTIVITY_AGENTS_ANTHROPIC_API_KEY}
+      CLAUDE_CODE_OAUTH_TOKEN: ${PRODUCTIVITY_AGENTS_CLAUDE_OAUTH_TOKEN}
+      GEMINI_API_KEY: ${PRODUCTIVITY_AGENTS_ANTIGRAVITY_API_KEY}
+    networks:
+      - productivity-net
+      - agents-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # Build-only: produces the ai-sandbox image the orchestrator launches. Exits immediately.
+  ai-sandbox:
+    build: ./ai-orchestration/sandbox
+    image: ai-sandbox:latest
+    container_name: ai-sandbox-build
+    restart: "no"
+    network_mode: none
+    entrypoint: ["true"]
+
+  # The orchestrator's only path to Docker: container lifecycle calls, nothing else.
+  docker-proxy-agents:
+    image: tecnativa/docker-socket-proxy
+    container_name: docker-proxy-agents
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - CONTAINERS=1
+      - POST=1
+      - IMAGES=0
+      - NETWORKS=0
+      - VOLUMES=0
+      - EXEC=0
+      - BUILD=0
+      - SERVICES=0
+      - SWARM=0
+      - SECRETS=0
+      - INFO=0
+    networks:
+      - agents-net
+
 networks:
   productivity-net:
     name: productivity-net
+    driver: bridge
+  # Orchestrator <-> docker proxy only; no internet.
+  agents-net:
+    name: agents-net
+    driver: bridge
+    internal: true
+  # Sandboxes run here: separate from productivity-net, outbound internet only.
+  agent-sandbox-net:
+    name: agent-sandbox-net
     driver: bridge
   public-net:
     name: public-net
