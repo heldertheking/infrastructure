@@ -256,9 +256,15 @@ function route(ev) {
     const text = String(ev.data?.comment || '');
     if (text.includes(SIGNATURE_TAG)) return null;              // our own comment
     if (botIds.has(ev.actor?.id)) return null;
-    const m = MENTION_RE.exec(text);
-    if (!m) return null;
-    return { agent: m[2].toLowerCase(), trigger: 'comment', commentText: text, actor: ev.actor?.name, task, projectId: ev.project?.id, projectName: ev.project?.name };
+    // Kaneo renders a picked mention as <kaneo-mention id="<userId>" label="Name">; plain "@claude" works too.
+    const MENTION_TAG = /<kaneo-mention([^>]*)>\s*<\/kaneo-mention>/gi;
+    const attr = (attrs, k) => new RegExp(`${k}="([^"]*)"`).exec(attrs)?.[1];
+    let agent = null;
+    for (const m of text.matchAll(MENTION_TAG)) { const id = attr(m[1], 'id'); if (cfg.assignees[id]) { agent = cfg.assignees[id]; break; } }
+    if (!agent) { const m = MENTION_RE.exec(text); if (m) agent = m[2].toLowerCase(); }
+    if (!agent) return null;
+    const clean = text.replace(MENTION_TAG, (_, attrs) => `@${attr(attrs, 'label') || 'user'}`);
+    return { agent, trigger: 'comment', commentText: clean, actor: ev.actor?.name, task, projectId: ev.project?.id, projectName: ev.project?.name };
   }
   if (ev.event === 'task.assignee_changed') {
     // exact field name for the new assignee is undocumented, so accept the likely candidates
