@@ -192,7 +192,11 @@ function buildPrompt(job, full) {
       : 'You were assigned this ticket. Implement it.',
     '',
     'Work in the checked-out repository. If code changes are needed, commit them on the current branch and push it.',
-    'Finish with a short plain-text summary for the ticket comment: what you did, the branch name, and anything needing human attention.',
+    'Your final message is posted verbatim as the ticket comment, so write it for the reader:',
+    '- If you were asked a question or for information, just answer it, directly and briefly. No preamble, no summary of what you looked at.',
+    '- If you only looked around and changed nothing, do not write a work summary.',
+    '- Only if you actually changed something: one to three lines on what you changed, plus the branch name if you pushed. Mention anything needing human attention.',
+    '- Often a single line is enough. Do not pad.',
     'Never print secrets.',
   ].join('\n');
 }
@@ -212,7 +216,15 @@ async function handle(job) {
 
   const branch = `ai/${agent}-${task.number}`;
   const name = `sandbox-${agent}-${task.number}-${Date.now().toString(36)}`;
-  await comment(task.id, `${agent} started working on this (branch \`${branch}\`).`, agent).catch((e) => log(e.message));
+  // One comment per job: posted now as a placeholder, edited in place with the final answer.
+  const placeholder = await comment(task.id, 'I started work on this, this can take a moment.', agent).catch((e) => { log(e.message); return null; });
+  const finish = async (text) => {
+    if (placeholder?.id) {
+      try { await kaneo('PUT', `/comment/${placeholder.id}`, { content: `${text}\n\n${SIGNATURE_TAG}`.slice(0, 10000) }, agent); return; }
+      catch (e) { log('comment edit failed, posting new one:', e.message); }
+    }
+    await comment(task.id, text, agent);
+  };
   log('start', name);
 
   try {
@@ -232,14 +244,14 @@ async function handle(job) {
     if (r.exitCode === 0 && !r.timedOut) alerted.delete(agent);
     if (r.exitCode !== 0 && !r.timedOut && AUTH_ERR_RE.test(out)) {
       await alertRelogin(agent, out);
-      await comment(task.id, `${agent} could not run: its login has expired. A re-login ticket has been opened for the admin; mention @${agent} again afterwards.`, agent);
+      await finish(`I could not run: my login has expired. A re-login ticket has been opened for the admin; mention me again afterwards.`);
       return;
     }
     const status = r.timedOut ? 'timed out' : r.exitCode === 0 ? 'finished' : `failed (exit ${r.exitCode})`;
-    await comment(task.id, `${agent} ${status}.\n\n${out.slice(-6000) || '(no output)'}`, agent);
+    await finish(r.exitCode === 0 && !r.timedOut ? (out.slice(-6000) || 'Done.') : `I ${status}.\n\n${out.slice(-6000) || '(no output)'}`);
     log('done', name, status);
   } catch (e) {
-    await comment(task.id, `${agent} could not run: ${e.message.slice(0, 300)}`, agent).catch(() => {});
+    await finish(`I could not run: ${e.message.slice(0, 300)}`).catch(() => {});
     throw e;
   }
 }
