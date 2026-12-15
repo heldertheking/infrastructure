@@ -6,8 +6,13 @@ git config --global user.email "ai-orchestration@localhost"
 if [ -n "${GITHUB_TOKEN:-}" ]; then
   git config --global url."https://x-access-token:${GITHUB_TOKEN}@github.com/".insteadOf "https://github.com/"
 fi
-git clone --depth 50 --branch "$BASE_BRANCH" "$REPO_URL" /work/repo
+if [ -n "${BASE_BRANCH:-}" ]; then
+  git clone --depth 50 --branch "$BASE_BRANCH" "$REPO_URL" /work/repo
+else
+  git clone --depth 50 "$REPO_URL" /work/repo   # default branch
+fi
 cd /work/repo
+BASE_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 git checkout -b "$WORK_BRANCH"
 
 rc=0

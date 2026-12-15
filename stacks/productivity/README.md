@@ -44,24 +44,26 @@ A small zero-dependency Node server. Kaneo sends project webhooks to it; it star
 
 **Triggers** (Kaneo has no mention or "assigned" webhook event, so):
 - `task.comment_created` containing `@claude` or `@antigravity` runs that agent with the comment as the request.
-- `task.assignee_changed` to a Kaneo user listed in `assignees` in `config.json` runs that agent on the ticket.
+- `task.assignee_changed` to one of the two agent users runs that agent on the ticket.
 
 Comments posted by the server carry the tag `[ai-orchestration]` and are ignored, so agents cannot re-trigger themselves.
 
 ### Configuration
 
-Three Komodo Variables (secrets only):
+Four Komodo Variables (secrets only):
 
 | Variable | What it is |
 |----------|-----------|
 | `PRODUCTIVITY_AGENTS_WEBHOOK_SECRET` | `openssl rand -hex 32`; same value as the Kaneo webhook secret (HMAC `X-Kaneo-Signature`) |
-| `PRODUCTIVITY_AGENTS_KANEO_API_KEY` | API key of a dedicated "agent" Kaneo user (Settings > Account > API Keys) |
+| `PRODUCTIVITY_AGENTS_KANEO_API_KEY_CLAUDE` | API key of the `claude` Kaneo user (Settings > Account > API Keys while logged in as that user) |
+| `PRODUCTIVITY_AGENTS_KANEO_API_KEY_ANTIGRAVITY` | Same for the `antigravity` user |
 | `PRODUCTIVITY_AGENTS_GITHUB_TOKEN` | Fine-grained PAT, Contents read/write on the target repos only |
 
 Everything else is in [`ai-orchestration/config.json`](ai-orchestration/config.json) (baked into the image, edit and push to change):
 
-- `projects`: Kaneo project name (or id) to `{ repo, branch }`.
-- `assignees`: Kaneo user id to agent (`claude` / `antigravity`), for the assignment trigger.
+- `repoOwner`: every Kaneo project the agent users can access works with no setup; project `foo` maps to `https://github.com/<repoOwner>/foo.git` on its default branch. A mismatch gets a comment on the ticket.
+- `projects`: optional overrides, Kaneo project name (or id) to `{ repo, branch }`.
+- Agent user ids are read from each key's `/user/me` at startup, so assignment needs no config.
 - `alert`: `projectName` for re-login tickets, `assigneeId` (your Kaneo user id), `status` column slug.
 
 The Kaneo API URL is derived from `DOMAIN`. Auth is the saved CLI login only (below).

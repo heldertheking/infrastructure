@@ -12,8 +12,7 @@ const cfg = {
   port: Number(env('PORT', '8080')),
   secret: env('WEBHOOK_SECRET', ''),
   kaneoApi: env('KANEO_API_URL', '').replace(/\/$/, ''),
-  kaneoKey: env('KANEO_API_KEY', ''),
-  botUserId: env('BOT_USER_ID', ''),
+  repoOwner: file.repoOwner || '',
   docker: new URL(env('DOCKER_HOST', 'tcp://docker-proxy-agents:2375').replace(/^tcp:/, 'http:')),
   image: env('SANDBOX_IMAGE', 'ai-sandbox:latest'),
   network: env('SANDBOX_NETWORK', 'agent-sandbox-net'),
@@ -26,16 +25,17 @@ const cfg = {
   // handle -> { env: { VAR: value } } ; only the chosen agent's credentials enter its sandbox
   agents: {
     // authDir: host directory holding the CLI's saved login, bind-mounted rw at `authTarget` inside the sandbox
-    claude: { env: pick('ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'), authDir: env('CLAUDE_AUTH_DIR', ''), authTarget: '/home/agent/.claude' },
-    antigravity: { env: pick('GEMINI_API_KEY'), authDir: env('ANTIGRAVITY_AUTH_DIR', ''), authTarget: '/home/agent/.gemini/antigravity-cli' },
+    claude: { kaneoKey: env('KANEO_API_KEY_CLAUDE', ''), env: pick('ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'), authDir: env('CLAUDE_AUTH_DIR', ''), authTarget: '/home/agent/.claude' },
+    antigravity: { kaneoKey: env('KANEO_API_KEY_ANTIGRAVITY', ''), env: pick('GEMINI_API_KEY'), authDir: env('ANTIGRAVITY_AUTH_DIR', ''), authTarget: '/home/agent/.gemini/antigravity-cli' },
   },
-  assignees: file.assignees || {}, // Kaneo user id -> agent handle
+  assignees: {}, // Kaneo user id -> agent handle; filled at startup from each agent key's /user/me
   projects: file.projects || {},   // Kaneo project name or id -> { repo, branch }
   alert: { projectName: '', projectId: '', assigneeId: '', status: 'to-do', ...(file.alert || {}) },
   debug: env('DEBUG', '') === '1',
 };
 function pick(...names) { const o = {}; for (const n of names) if (process.env[n]) o[n] = process.env[n]; return o; }
 
+const botIds = new Set(); // Kaneo user ids of our own agent users
 const SIGNATURE_TAG = '[ai-orchestration]';
 const MENTION_RE = new RegExp(`(^|[^\\w])@(${Object.keys(cfg.agents).join('|')})\\b`, 'i');
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -95,10 +95,12 @@ async function runSandbox(name, agent, envVars, binds) {
 }
 
 // ---------- Kaneo API ----------
-async function kaneo(method, path, body) {
+// `agent` selects whose API key (and therefore which Kaneo user) acts; default is any configured key.
+async function kaneo(method, path, body, agent) {
+  const key = cfg.agents[agent]?.kaneoKey || Object.values(cfg.agents).find((a) => a.kaneoKey)?.kaneoKey;
   const res = await fetch(`${cfg.kaneoApi}${path}`, {
     method,
-    headers: { Authorization: `Bearer ${cfg.kaneoKey}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) throw new Error(`kaneo ${method} ${path} -> ${res.status} ${(await res.text()).slice(0, 200)}`);
@@ -147,11 +149,11 @@ async function alertRelogin(agent, sample) {
       priority: 'high',
       status: cfg.alert.status,
       ...(cfg.alert.assigneeId ? { userId: cfg.alert.assigneeId } : {}),
-    });
+    }, agent);
     log('re-login ticket created for', agent);
   } catch (e) { alerted.delete(agent); log('could not create re-login ticket', e.message); }
 }
-const comment = (taskId, text) => kaneo('POST', `/comment/${taskId}`, { content: `${text}\n\n${SIGNATURE_TAG}`.slice(0, 10000) });
+const comment = (taskId, text, agent) => kaneo('POST', `/comment/${taskId}`, { content: `${text}\n\n${SIGNATURE_TAG}`.slice(0, 10000) }, agent);
 
 // ---------- Job handling ----------
 const running = new Set();
@@ -195,9 +197,12 @@ function buildPrompt(job, full) {
 
 async function handle(job) {
   const { task, agent } = job;
-  const project = cfg.projects[job.projectName] || cfg.projects[job.projectId];
+  // Any project works: explicit overrides in config.json, else <repoOwner>/<project-name-slug> on its default branch.
+  const slug = String(job.projectName || '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+  const project = cfg.projects[job.projectName] || cfg.projects[job.projectId]
+    || (cfg.repoOwner && slug ? { repo: `https://github.com/${cfg.repoOwner}/${slug}.git` } : null);
   if (!project) {
-    await comment(task.id, `${agent} cannot run: project "${job.projectName}" (${job.projectId}) has no repository in config.json.`);
+    await comment(task.id, `${agent} cannot run: project "${job.projectName}" (${job.projectId}) has no repository in config.json.`, agent);
     return;
   }
   let full = null;
@@ -205,7 +210,7 @@ async function handle(job) {
 
   const branch = `ai/${agent}-${task.number}`;
   const name = `sandbox-${agent}-${task.number}-${Date.now().toString(36)}`;
-  await comment(task.id, `${agent} started working on this (branch \`${branch}\`).`).catch((e) => log(e.message));
+  await comment(task.id, `${agent} started working on this (branch \`${branch}\`).`, agent).catch((e) => log(e.message));
   log('start', name);
 
   try {
@@ -213,7 +218,7 @@ async function handle(job) {
       AGENT: agent,
       AGENT_PROMPT: buildPrompt(job, full),
       REPO_URL: project.repo,
-      BASE_BRANCH: project.branch || 'main',
+      BASE_BRANCH: project.branch || '',
       WORK_BRANCH: branch,
       GITHUB_TOKEN: cfg.githubToken,
       ...cfg.agents[agent].env,
@@ -225,14 +230,14 @@ async function handle(job) {
     if (r.exitCode === 0 && !r.timedOut) alerted.delete(agent);
     if (r.exitCode !== 0 && !r.timedOut && AUTH_ERR_RE.test(out)) {
       await alertRelogin(agent, out);
-      await comment(task.id, `${agent} could not run: its login has expired. A re-login ticket has been opened for the admin; mention @${agent} again afterwards.`);
+      await comment(task.id, `${agent} could not run: its login has expired. A re-login ticket has been opened for the admin; mention @${agent} again afterwards.`, agent);
       return;
     }
     const status = r.timedOut ? 'timed out' : r.exitCode === 0 ? 'finished' : `failed (exit ${r.exitCode})`;
-    await comment(task.id, `${agent} ${status}.\n\n${out.slice(-6000) || '(no output)'}`);
+    await comment(task.id, `${agent} ${status}.\n\n${out.slice(-6000) || '(no output)'}`, agent);
     log('done', name, status);
   } catch (e) {
-    await comment(task.id, `${agent} could not run: ${e.message.slice(0, 300)}`).catch(() => {});
+    await comment(task.id, `${agent} could not run: ${e.message.slice(0, 300)}`, agent).catch(() => {});
     throw e;
   }
 }
@@ -250,7 +255,7 @@ function route(ev) {
   if (ev.event === 'task.comment_created') {
     const text = String(ev.data?.comment || '');
     if (text.includes(SIGNATURE_TAG)) return null;              // our own comment
-    if (cfg.botUserId && ev.actor?.id === cfg.botUserId) return null;
+    if (botIds.has(ev.actor?.id)) return null;
     const m = MENTION_RE.exec(text);
     if (!m) return null;
     return { agent: m[2].toLowerCase(), trigger: 'comment', commentText: text, actor: ev.actor?.name, task, projectId: ev.project?.id, projectName: ev.project?.name };
@@ -285,7 +290,13 @@ const server = http.createServer((req, res) => {
   });
 });
 
-if (!cfg.secret || !cfg.kaneoApi || !cfg.kaneoKey) { console.error('WEBHOOK_SECRET, KANEO_API_URL and KANEO_API_KEY are required'); process.exit(1); }
-kaneo('GET', '/user/me').then((u) => { if (u.id && !cfg.botUserId) cfg.botUserId = u.id; log('api user', u.id); }).catch((e) => log('user/me failed:', e.message));
+if (!cfg.secret || !cfg.kaneoApi || !Object.values(cfg.agents).some((a) => a.kaneoKey)) { console.error('WEBHOOK_SECRET, KANEO_API_URL and at least one KANEO_API_KEY_<AGENT> are required'); process.exit(1); }
+// Each agent key identifies its own Kaneo user: that is both its assignee id and part of the loop guard.
+for (const [name, a] of Object.entries(cfg.agents)) {
+  if (!a.kaneoKey) continue;
+  kaneo('GET', '/user/me', undefined, name)
+    .then((u) => { botIds.add(u.id); cfg.assignees[u.id] = name; log(`agent ${name} = kaneo user ${u.id}`); })
+    .catch((e) => log(`user/me failed for ${name}: ${e.message}`));
+}
 server.listen(cfg.port, () => log(`listening on :${cfg.port}, agents: ${Object.keys(cfg.agents).join(', ')}`));
 process.on('SIGTERM', () => server.close(() => process.exit(0)));

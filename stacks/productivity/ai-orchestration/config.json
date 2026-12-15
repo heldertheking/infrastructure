@@ -1,7 +1,9 @@
 {
-  "projects": {
-    "infrastructure": { "repo": "https://github.com/heldertheking/infrastructure.git", "branch": "master" }
-  },
-  "assignees": {},
-  "alert": { "projectName": "infrastructure", "assigneeId": "", "status": "to-do" }
+  "repoOwner": "heldertheking",
+  "projects": {},
+  "alert": {
+    "projectName": "infrastructure",
+    "assigneeId": "BCfEAGvXz2TALzFBLZNcrr6QgQKOU5X6",
+    "status": "to-do"
+  }
 }
