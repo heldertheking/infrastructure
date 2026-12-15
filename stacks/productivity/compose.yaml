@@ -60,6 +60,7 @@ services:
   ai-orchestration:
     build: ./ai-orchestration
     image: ai-orchestration:latest
+    pull_policy: build
     container_name: ai-orchestration
     restart: unless-stopped
     security_opt:
@@ -95,6 +96,7 @@ services:
   ai-sandbox:
     build: ./ai-orchestration/sandbox
     image: ai-sandbox:latest
+    pull_policy: build
     container_name: ai-sandbox-build
     restart: "no"
     network_mode: none
