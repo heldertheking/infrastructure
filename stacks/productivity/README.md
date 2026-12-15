@@ -44,28 +44,27 @@ A small zero-dependency Node server. Kaneo sends project webhooks to it; it star
 
 **Triggers** (Kaneo has no mention or "assigned" webhook event, so):
 - `task.comment_created` containing `@claude` or `@antigravity` runs that agent with the comment as the request.
-- `task.assignee_changed` to a Kaneo user listed in `PRODUCTIVITY_AGENTS_ASSIGNEES` runs that agent on the ticket.
+- `task.assignee_changed` to a Kaneo user listed in `assignees` in `config.json` runs that agent on the ticket.
 
 Comments posted by the server carry the tag `[ai-orchestration]` and are ignored, so agents cannot re-trigger themselves.
 
-### Variables
+### Configuration
+
+Three Komodo Variables (secrets only):
 
 | Variable | What it is |
 |----------|-----------|
 | `PRODUCTIVITY_AGENTS_WEBHOOK_SECRET` | `openssl rand -hex 32`; same value as the Kaneo webhook secret (HMAC `X-Kaneo-Signature`) |
-| `PRODUCTIVITY_AGENTS_KANEO_API_URL` | Kaneo API base, e.g. `https://tasks.<domain>/api` |
-| `PRODUCTIVITY_AGENTS_KANEO_API_KEY` | Kaneo API key of a dedicated "agent" user (Settings > Account > API Keys) |
-| `PRODUCTIVITY_AGENTS_BOT_USER_ID` | Optional: that user's id, extra loop guard (may be empty) |
-| `PRODUCTIVITY_AGENTS_ASSIGNEES` | JSON, Kaneo user id to agent, e.g. `{"<userId>":"claude"}`; `{}` to disable assignment trigger |
-| `PRODUCTIVITY_AGENTS_PROJECTS` | JSON, Kaneo project id to repo, e.g. `{"<projectId>":{"repo":"https://github.com/o/r.git","branch":"main"}}` |
-| `PRODUCTIVITY_AGENTS_ALERT_PROJECT_ID` | Kaneo project that receives re-login tickets |
-| `PRODUCTIVITY_AGENTS_ALERT_ASSIGNEE_ID` | Your Kaneo user id (`GET /api/user/me` shows it); the ticket is assigned to you |
-| `PRODUCTIVITY_AGENTS_ALERT_STATUS` | Column slug for the ticket, e.g. `to-do` (empty = `to-do`) |
-| `PRODUCTIVITY_AGENTS_GITHUB_TOKEN` | Fine-grained PAT, Contents read/write on the repos only |
-| `PRODUCTIVITY_AGENTS_ANTHROPIC_API_KEY` / `_CLAUDE_OAUTH_TOKEN` | Claude credentials (either; empty if unused) |
-| `PRODUCTIVITY_AGENTS_ANTIGRAVITY_API_KEY` | Gemini API key, exported to `agy` as `GEMINI_API_KEY` |
+| `PRODUCTIVITY_AGENTS_KANEO_API_KEY` | API key of a dedicated "agent" Kaneo user (Settings > Account > API Keys) |
+| `PRODUCTIVITY_AGENTS_GITHUB_TOKEN` | Fine-grained PAT, Contents read/write on the target repos only |
 
-Komodo Variables must exist even when empty.
+Everything else is in [`ai-orchestration/config.json`](ai-orchestration/config.json) (baked into the image, edit and push to change):
+
+- `projects`: Kaneo project name (or id) to `{ repo, branch }`.
+- `assignees`: Kaneo user id to agent (`claude` / `antigravity`), for the assignment trigger.
+- `alert`: `projectName` for re-login tickets, `assigneeId` (your Kaneo user id), `status` column slug.
+
+The Kaneo API URL is derived from `DOMAIN`. Auth is the saved CLI login only (below).
 
 ### Login instead of API keys
 
@@ -77,18 +76,18 @@ docker run -it --rm --entrypoint claude -v $APPDATA/productivity/agents/claude:/
 docker run -it --rm --entrypoint agy -v $APPDATA/productivity/agents/antigravity:/home/agent/.gemini/antigravity-cli ai-sandbox:latest
 ```
 
-Leave the matching API key variables empty. Notes: parallel sandboxes of one agent share one refresh token, so keep `MAX_CONCURRENT` low if you see auth errors; the headless Claude login can be replaced by `claude setup-token` into `PRODUCTIVITY_AGENTS_CLAUDE_OAUTH_TOKEN`, which doesn't rotate. A sandboxed agent can read its own login, which is the cost of this approach.
+Notes: parallel sandboxes of one agent share one refresh token, so keep `MAX_CONCURRENT` low if you see auth errors. A sandboxed agent can read its own login, which is the cost of this approach.
 
 ### Re-login tickets
 
-When a sandbox run fails and its output looks like an expired or missing login (pattern `AUTH_ERR_RE` in `server.js`), the server creates a high-priority ticket "Re-login required: <agent>" assigned to `ALERT_ASSIGNEE_ID` with the fix command, and comments on the original ticket. Before creating, it looks in the alert project (`ALERT_PROJECT_ID`) for a ticket with the same title assigned to you that is not in a done/closed/archived/cancelled column, and skips creation if one exists, so restarts and repeat failures don't duplicate it. A short in-memory flag avoids re-querying on every failure and resets after that agent's next successful run. If the lookup fails it creates the ticket anyway.
+When a sandbox run fails and its output looks like an expired or missing login (pattern `AUTH_ERR_RE` in `server.js`), the server creates a high-priority ticket "Re-login required: <agent>" assigned to `alert.assigneeId` with the fix command, and comments on the original ticket. Before creating, it looks in the alert project (`alert.projectName`) for a ticket with the same title assigned to you that is not in a done/closed/archived/cancelled column, and skips creation if one exists, so restarts and repeat failures don't duplicate it. A short in-memory flag avoids re-querying on every failure and resets after that agent's next successful run. If the lookup fails it creates the ticket anyway.
 
 Detection is reactive: the CLIs refresh tokens themselves, so the real expiry only shows when a run fails. It is not a warning ahead of time, and an error message that the pattern misses will show up as an ordinary failed run.
 
 ### Setup
 
 1. In Kaneo: project settings > Integrations > Generic webhook, URL `http://ai-orchestration:8080/webhook`, the secret above, events `task.comment_created` and `task.assignee_changed`.
-2. Set `DEBUG=1` on the service once and check the logs: Kaneo documents no field name for the new assignee in `task.assignee_changed`, so `route()` in `server.js` guesses several (`data.assigneeId`, `newAssigneeId`, ...). Adjust to what you see.
+2. Add `DEBUG: "1"` to the service environment once and check the logs: Kaneo documents no field name for the new assignee in `task.assignee_changed`, so `route()` in `server.js` guesses several (`data.assigneeId`, `newAssigneeId`, ...). Adjust to what you see.
 
 ### Isolation
 

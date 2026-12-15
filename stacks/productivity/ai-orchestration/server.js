@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const env = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' ? process.env[k] : d);
 const json = (k, d) => { try { return JSON.parse(env(k, d)); } catch (e) { console.error(`bad JSON in ${k}: ${e.message}`); process.exit(1); } };
 
+const file = JSON.parse(require('node:fs').readFileSync(env('CONFIG_FILE', '/app/config.json'), 'utf8'));
 const cfg = {
   port: Number(env('PORT', '8080')),
   secret: env('WEBHOOK_SECRET', ''),
@@ -28,9 +29,9 @@ const cfg = {
     claude: { env: pick('ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'), authDir: env('CLAUDE_AUTH_DIR', ''), authTarget: '/home/agent/.claude' },
     antigravity: { env: pick('GEMINI_API_KEY'), authDir: env('ANTIGRAVITY_AUTH_DIR', ''), authTarget: '/home/agent/.gemini/antigravity-cli' },
   },
-  assignees: json('AGENT_ASSIGNEES', '{}'), // Kaneo user id -> agent handle
-  projects: json('AGENT_PROJECTS', '{}'),   // Kaneo project id -> { repo, branch }
-  alert: { projectId: env('ALERT_PROJECT_ID', ''), assigneeId: env('ALERT_ASSIGNEE_ID', ''), status: env('ALERT_STATUS', 'to-do') },
+  assignees: file.assignees || {}, // Kaneo user id -> agent handle
+  projects: file.projects || {},   // Kaneo project name or id -> { repo, branch }
+  alert: { projectName: '', projectId: '', assigneeId: '', status: 'to-do', ...(file.alert || {}) },
   debug: env('DEBUG', '') === '1',
 };
 function pick(...names) { const o = {}; for (const n of names) if (process.env[n]) o[n] = process.env[n]; return o; }
@@ -106,6 +107,15 @@ async function kaneo(method, path, body) {
 // A failed run whose output looks like an expired/missing login opens one ticket for the admin.
 const AUTH_ERR_RE = /not logged in|please (run )?\/?(login|log in|sign in)|invalid[_ ](api[_ ]key|credentials|grant)|authentication[_ ](failed|error)|unauthori[sz]ed|\b401\b|token[^\n]{0,40}expired|expired[^\n]{0,40}token|re-?authenticate|\/login/i;
 const alerted = new Set(); // agents with an open re-login ticket; cleared by the next successful run
+// Resolve a project name to its id (response shapes are undocumented, so collect {id,name} objects).
+async function resolveProjectId(name) {
+  const collect = (root) => { const out = []; const w = (n) => { if (Array.isArray(n)) n.forEach(w); else if (n && typeof n === 'object') { if (n.id) out.push(n); Object.values(n).forEach(w); } }; w(root); return out; };
+  for (const ws of collect(await kaneo('GET', '/workspace'))) {
+    const hit = collect(await kaneo('GET', `/project?workspaceId=${ws.id}`)).find((p) => p.name === name);
+    if (hit) return hit.id;
+  }
+  throw new Error(`project "${name}" not found`);
+}
 const DONE_RE = /^(done|closed|archived|cancel+ed|completed|resolved)$/i;
 // Looks for an open ticket with this exact title, assigned to the admin, in the alert project.
 // The board response shape is not documented, so collect every {id,title} object in it.
@@ -119,7 +129,8 @@ async function hasOpenAlert(title) {
 }
 async function alertRelogin(agent, sample) {
   if (alerted.has(agent)) return;
-  if (!cfg.alert.projectId) { log('auth failure for', agent, 'but ALERT_PROJECT_ID is not set'); return; }
+  try { cfg.alert.projectId ||= await resolveProjectId(cfg.alert.projectName); } catch (e) { log('alert project lookup failed:', e.message); }
+  if (!cfg.alert.projectId) { log('auth failure for', agent, 'but alert project could not be resolved'); return; }
   const title = `Re-login required: ${agent} agent`;
   alerted.add(agent);
   try {
@@ -184,9 +195,9 @@ function buildPrompt(job, full) {
 
 async function handle(job) {
   const { task, agent } = job;
-  const project = cfg.projects[job.projectId];
+  const project = cfg.projects[job.projectName] || cfg.projects[job.projectId];
   if (!project) {
-    await comment(task.id, `@${agent} cannot run: project \`${job.projectId}\` has no repository configured in AGENT_PROJECTS.`);
+    await comment(task.id, `${agent} cannot run: project "${job.projectName}" (${job.projectId}) has no repository in config.json.`);
     return;
   }
   let full = null;
@@ -242,7 +253,7 @@ function route(ev) {
     if (cfg.botUserId && ev.actor?.id === cfg.botUserId) return null;
     const m = MENTION_RE.exec(text);
     if (!m) return null;
-    return { agent: m[2].toLowerCase(), trigger: 'comment', commentText: text, actor: ev.actor?.name, task, projectId: ev.project?.id };
+    return { agent: m[2].toLowerCase(), trigger: 'comment', commentText: text, actor: ev.actor?.name, task, projectId: ev.project?.id, projectName: ev.project?.name };
   }
   if (ev.event === 'task.assignee_changed') {
     // exact field name for the new assignee is undocumented, so accept the likely candidates
@@ -250,7 +261,7 @@ function route(ev) {
     const id = d.assigneeId || d.newAssigneeId || d.newAssignee?.id || d.assignee?.id || d.to?.id || d.to;
     const agent = cfg.assignees[id];
     if (!agent || !cfg.agents[agent]) return null;
-    return { agent, trigger: 'assignment', actor: ev.actor?.name, task, projectId: ev.project?.id };
+    return { agent, trigger: 'assignment', actor: ev.actor?.name, task, projectId: ev.project?.id, projectName: ev.project?.name };
   }
   return null;
 }
@@ -275,5 +286,6 @@ const server = http.createServer((req, res) => {
 });
 
 if (!cfg.secret || !cfg.kaneoApi || !cfg.kaneoKey) { console.error('WEBHOOK_SECRET, KANEO_API_URL and KANEO_API_KEY are required'); process.exit(1); }
+kaneo('GET', '/user/me').then((u) => { if (u.id && !cfg.botUserId) cfg.botUserId = u.id; log('api user', u.id); }).catch((e) => log('user/me failed:', e.message));
 server.listen(cfg.port, () => log(`listening on :${cfg.port}, agents: ${Object.keys(cfg.agents).join(', ')}`));
 process.on('SIGTERM', () => server.close(() => process.exit(0)));

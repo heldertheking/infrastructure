@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "infrastructure": { "repo": "https://github.com/heldertheking/infrastructure.git", "branch": "master" }
+  },
+  "assignees": {},
+  "alert": { "projectName": "infrastructure", "assigneeId": "", "status": "to-do" }
+}
