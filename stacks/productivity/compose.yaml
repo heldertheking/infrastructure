@@ -80,6 +80,7 @@ services:
       DOCKER_HOST: tcp://docker-proxy-agents:2375
       SANDBOX_IMAGE: ai-sandbox:latest
       SANDBOX_NETWORK: agent-sandbox-net
+      DEBUG: "1" # temporary: logs full webhook payloads
       WEBHOOK_SECRET: ${PRODUCTIVITY_AGENTS_WEBHOOK_SECRET}
       # Internal path (same upstream Traefik routes tasks.${DOMAIN} to), avoids the Cloudflare round trip
       KANEO_API_URL: http://kaneo:5173/api
