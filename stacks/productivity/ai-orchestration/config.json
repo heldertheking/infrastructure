@@ -1,5 +1,6 @@
 {
   "repoOwner": "heldertheking",
+  "maxRunsPerHour": 10,
   "projects": {},
   "alert": {
     "projectName": "infrastructure",

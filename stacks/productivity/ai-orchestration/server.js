@@ -31,6 +31,7 @@ const cfg = {
   assignees: {}, // Kaneo user id -> agent handle; filled at startup from each agent key's /user/me
   projects: file.projects || {},   // Kaneo project name or id -> { repo, branch }
   alert: { projectName: '', projectId: '', assigneeId: '', status: 'to-do', ...(file.alert || {}) },
+  maxRunsPerHour: Number(file.maxRunsPerHour || 10),
   debug: env('DEBUG', '') === '1',
 };
 function pick(...names) { const o = {}; for (const n of names) if (process.env[n]) o[n] = process.env[n]; return o; }
@@ -90,9 +91,18 @@ async function runSandbox(name, agent, envVars, binds) {
     const waited = JSON.parse(await docker('POST', `/containers/${id}/wait`));
     clearTimeout(timer);
     const logs = await docker('GET', `/containers/${id}/logs?stdout=1&stderr=1&tail=400`);
-    return { exitCode: waited.StatusCode, timedOut, logs };
+    return { exitCode: waited.StatusCode, timedOut: timedOut || waited.StatusCode === 124, logs };
   } finally {
     await docker('DELETE', `/containers/${id}?force=1&v=1`).catch((e) => log('cleanup failed', e.message));
+  }
+}
+
+// Remove sandboxes left behind by a previous orchestrator process (restart mid-run).
+async function cleanupOrphans() {
+  const filters = encodeURIComponent(JSON.stringify({ label: ['ai-orchestration=sandbox'] }));
+  const list = JSON.parse(await docker('GET', `/containers/json?all=1&filters=${filters}`));
+  for (const c of list) {
+    await docker('DELETE', `/containers/${c.Id}?force=1&v=1`).then(() => log('removed orphaned sandbox', c.Names?.[0]), (e) => log('orphan cleanup failed', e.message));
   }
 }
 
@@ -162,9 +172,18 @@ const running = new Set();
 const queue = [];
 let active = 0;
 
+const runTimes = []; // start timestamps of accepted runs, for the hourly cap
 function enqueue(job) {
   const key = `${job.task.id}:${job.agent}`;
   if (running.has(key)) { log('skip, already queued/running', key); return; }
+  const now = Date.now();
+  while (runTimes.length && now - runTimes[0] > 3_600_000) runTimes.shift();
+  if (runTimes.length >= cfg.maxRunsPerHour) {
+    log('rate limit reached, rejecting', key);
+    comment(job.task.id, `I'm at my limit of ${cfg.maxRunsPerHour} runs per hour. Mention me again a bit later.`, job.agent).catch((e) => log(e.message));
+    return;
+  }
+  runTimes.push(now);
   running.add(key);
   queue.push({ ...job, key });
   pump();
@@ -234,6 +253,7 @@ async function handle(job) {
       REPO_URL: project.repo,
       BASE_BRANCH: project.branch || '',
       WORK_BRANCH: branch,
+      AGENT_TIMEOUT_SEC: String(Math.max(60, Math.floor(cfg.timeoutMs / 1000) - 90)), // inside-the-container limit, fires before the orchestrator's kill
       GITHUB_TOKEN: cfg.githubToken,
       ...cfg.agents[agent].env,
     }, cfg.agents[agent].authDir ? [`${cfg.agents[agent].authDir}:${cfg.agents[agent].authTarget}:rw`] : []);
@@ -326,5 +346,6 @@ for (const [name, a] of Object.entries(cfg.agents)) {
     }
   })();
 }
+cleanupOrphans().catch((e) => log('orphan cleanup skipped:', e.message));
 server.listen(cfg.port, () => log(`listening on :${cfg.port}, agents: ${Object.keys(cfg.agents).join(', ')}`));
 process.on('SIGTERM', () => server.close(() => process.exit(0)));

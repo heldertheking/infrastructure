@@ -91,6 +91,11 @@ Detection is reactive: the CLIs refresh tokens themselves, so the real expiry on
 1. In Kaneo: project settings > Integrations > Generic webhook, URL `http://ai-orchestration:8080/webhook`, the secret above, events `task.comment_created` and `task.assignee_changed`.
 2. Add `DEBUG: "1"` to the service environment once and check the logs: Kaneo documents no field name for the new assignee in `task.assignee_changed`, so `route()` in `server.js` guesses several (`data.assigneeId`, `newAssigneeId`, ...). Adjust to what you see.
 
+### Limits
+
+- `maxRunsPerHour` in `config.json` (default 10) caps accepted runs across all agents; extra mentions get a "mention me again later" comment.
+- Each sandbox has a hard `timeout` inside the container, a little shorter than the orchestrator's `SANDBOX_TIMEOUT_MIN` kill, so a sandbox cannot outlive its orchestrator. Leftover sandboxes (label `ai-orchestration=sandbox`) are deleted at startup.
+
 ### Isolation
 
 - Docker access is only via `docker-proxy-agents` (images, exec, networks, volumes, build, swarm all off). The proxy cannot filter request bodies, so the orchestrator itself hardcodes the sandbox config (no privileged, no binds, all caps dropped, read-only rootfs, tmpfs workdir, memory/CPU/PID limits, timeout, `no-new-privileges`). Treat the orchestrator as trusted code.
