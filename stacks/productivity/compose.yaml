@@ -104,8 +104,10 @@ services:
     pull_policy: build
     container_name: ai-sandbox-build
     restart: "no"
-    network_mode: none
     entrypoint: ["true"]
+    # Only reason to attach: makes compose create agent-sandbox-net, which sandboxes are launched into.
+    networks:
+      - agent-sandbox-net
 
   # The orchestrator's only path to Docker: container lifecycle calls, nothing else.
   docker-proxy-agents:
