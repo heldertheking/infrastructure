@@ -32,6 +32,9 @@ const cfg = {
   projects: file.projects || {},   // Kaneo project name or id -> { repo, branch }
   alert: { projectName: '', projectId: '', assigneeId: '', status: 'to-do', ...(file.alert || {}) },
   maxRunsPerHour: Number(file.maxRunsPerHour || 10),
+  // board columns (slug or name, compared loosely): Inbox -> Ready -> In Progress -> Review -> Test -> Done
+  statuses: { ready: 'ready', inProgress: 'in-progress', review: 'review', ...(file.statuses || {}) },
+  createPullRequests: file.createPullRequests !== false,
   debug: env('DEBUG', '') === '1',
 };
 function pick(...names) { const o = {}; for (const n of names) if (process.env[n]) o[n] = process.env[n]; return o; }
@@ -166,6 +169,59 @@ async function alertRelogin(agent, sample) {
 }
 const comment = (taskId, text, agent) => kaneo('POST', `/comment/${taskId}`, { content: text.slice(0, 10000) }, agent);
 
+// ---------- Board + GitHub helpers ----------
+const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+async function setStatus(taskId, status, agent) {
+  try { await kaneo('PUT', `/task/status/${taskId}`, { status }, agent); }
+  catch (e) { log(`could not move ${taskId} to ${status}: ${e.message.slice(0, 160)}`); }
+}
+const repoParts = (url) => /github\.com[/:]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url || '')?.slice(1, 3);
+async function gh(method, path, body) {
+  const res = await fetch(`https://api.github.com${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${cfg.githubToken}`, Accept: 'application/vnd.github+json', 'User-Agent': 'ai-orchestration', 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  return { status: res.status, json: text ? JSON.parse(text) : null };
+}
+async function findPr(owner, repo, branch) {
+  const r = await gh('GET', `/repos/${owner}/${repo}/pulls?head=${owner}:${encodeURIComponent(branch)}&state=open`);
+  return r.status === 200 && r.json?.[0] ? r.json[0] : null;
+}
+// Opens a PR for the agent's branch if it was pushed and none is open; returns its URL or null.
+async function ensurePr(project, branch, task, agent) {
+  if (!cfg.createPullRequests || !cfg.githubToken) return null;
+  const parts = repoParts(project.repo); if (!parts) return null;
+  const [owner, repo] = parts;
+  try {
+    if ((await gh('GET', `/repos/${owner}/${repo}/branches/${encodeURIComponent(branch)}`)).status !== 200) return null; // nothing pushed
+    const existing = await findPr(owner, repo, branch);
+    if (existing) return existing.html_url;
+    const base = project.branch || (await gh('GET', `/repos/${owner}/${repo}`)).json?.default_branch;
+    const r = await gh('POST', `/repos/${owner}/${repo}/pulls`, { title: `${task.title} (#${task.number})`, head: branch, base, body: `Ticket: ${task.url || ''}\n\nOpened by ${agent}.` });
+    if (r.status === 201) return r.json.html_url;
+    log('PR creation failed', r.status, JSON.stringify(r.json).slice(0, 200));
+  } catch (e) { log('PR step failed', e.message); }
+  return null;
+}
+// Review feedback on the agent's open PR, for rework runs.
+async function prFeedback(project, branch) {
+  const parts = repoParts(project.repo); if (!parts || !cfg.githubToken) return '';
+  const [owner, repo] = parts;
+  try {
+    const pr = await findPr(owner, repo, branch); if (!pr) return '';
+    const base = `/repos/${owner}/${repo}`;
+    const [reviews, inline, issue] = await Promise.all([
+      gh('GET', `${base}/pulls/${pr.number}/reviews`), gh('GET', `${base}/pulls/${pr.number}/comments`), gh('GET', `${base}/issues/${pr.number}/comments`)]);
+    const lines = [];
+    for (const r of reviews.json || []) if (r.body) lines.push(`[review by ${r.user?.login}, ${r.state}] ${r.body}`);
+    for (const c of inline.json || []) lines.push(`[${c.user?.login} on ${c.path}${c.line ? ':' + c.line : ''}] ${c.body}`);
+    for (const c of issue.json || []) lines.push(`[${c.user?.login}] ${c.body}`);
+    return `Pull request ${pr.html_url}\n${lines.join('\n')}`.slice(0, 8000);
+  } catch (e) { log('feedback fetch failed', e.message); return ''; }
+}
+
 // ---------- Job handling ----------
 const running = new Set();
 const queue = [];
@@ -207,7 +263,9 @@ function buildPrompt(job, full) {
     '',
     job.trigger === 'comment'
       ? `You were mentioned in this comment by ${job.actor || 'a user'}; answer or act on it:\n${job.commentText}`
-      : 'You were assigned this ticket. Implement it.',
+      : job.trigger === 'rework'
+        ? `This ticket was sent back from Review. Your branch already exists and is checked out; fix exactly the points raised below on it, nothing else.\n\nFeedback:\n${job.feedback || '(no pull request feedback found; check the ticket and your last changes)'}`
+        : 'You were assigned this ticket. Implement it.',
     '',
     'Work in the checked-out repository. If code changes are needed, commit them on the current branch and push it.',
     'Your final message is posted verbatim as the ticket comment, so write it for the reader:',
@@ -233,6 +291,13 @@ async function handle(job) {
   try { full = await kaneo('GET', `/task/${task.id}`); } catch (e) { log('task fetch failed', e.message); }
 
   const branch = `ai/${agent}-${task.number}`;
+  const lifecycle = job.trigger === 'assignment' || job.trigger === 'rework'; // moves the ticket across the board
+  const previousStatus = task.status;
+  if (lifecycle) {
+    await setStatus(task.id, cfg.statuses.inProgress, agent);
+    if (job.trigger === 'rework') job.feedback = await prFeedback(project, branch);
+  }
+  const restore = () => (lifecycle && previousStatus ? setStatus(task.id, previousStatus, agent) : null);
   const name = `sandbox-${agent}-${task.number}-${Date.now().toString(36)}`;
   // One comment per job: posted now as a placeholder, edited in place with the final answer.
   const placeholder = await comment(task.id, 'I started work on this, this can take a moment.', agent).catch((e) => { log(e.message); return null; });
@@ -263,13 +328,23 @@ async function handle(job) {
     if (r.exitCode === 0 && !r.timedOut) alerted.delete(agent);
     if (r.exitCode !== 0 && !r.timedOut && AUTH_ERR_RE.test(out)) {
       await alertRelogin(agent, out);
+      await restore();
       await finish(`I could not run: my login has expired. A re-login ticket has been opened for the admin; mention me again afterwards.`);
       return;
     }
-    const status = r.timedOut ? 'timed out' : r.exitCode === 0 ? 'finished' : `failed (exit ${r.exitCode})`;
-    await finish(r.exitCode === 0 && !r.timedOut ? (out.slice(-6000) || 'Done.') : `I ${status}.\n\n${out.slice(-6000) || '(no output)'}`);
+    const ok = r.exitCode === 0 && !r.timedOut;
+    const status = r.timedOut ? 'timed out' : ok ? 'finished' : `failed (exit ${r.exitCode})`;
+    if (ok && lifecycle) {
+      const pr = await ensurePr(project, branch, task, agent);
+      await finish(`${out.slice(-6000) || 'Done.'}${pr ? `\n\nPull request: ${pr}` : ''}`);
+      await setStatus(task.id, cfg.statuses.review, agent); // from here only a person moves it on
+    } else {
+      if (!ok) await restore();
+      await finish(ok ? (out.slice(-6000) || 'Done.') : `I ${status}.\n\n${out.slice(-6000) || '(no output)'}`);
+    }
     log('done', name, status);
   } catch (e) {
+    await restore();
     await finish(`I could not run: ${e.message.slice(0, 300)}`).catch(() => {});
     throw e;
   }
@@ -283,8 +358,17 @@ function verify(raw, header) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function route(ev) {
+async function route(ev) {
   const task = ev.task || {};
+  if (ev.event === 'task.status_changed') {
+    // Review -> Ready by a person on a ticket assigned to an agent: start again and fix the review points
+    if (botIds.has(ev.actor?.id)) return null;
+    if (norm(ev.data?.oldStatus) !== norm(cfg.statuses.review) || norm(ev.data?.newStatus) !== norm(cfg.statuses.ready)) return null;
+    const full = await kaneo('GET', `/task/${task.id}`);
+    const agent = cfg.assignees[full.userId];
+    if (!agent) return null;
+    return { agent, trigger: 'rework', actor: ev.actor?.name, task, projectId: ev.project?.id, projectName: ev.project?.name };
+  }
   if (ev.event === 'task.comment_created') {
     const text = String(ev.data?.comment || '');
     if (botIds.has(ev.actor?.id)) return null; // comments by the agent users themselves never trigger anything
@@ -321,10 +405,7 @@ const server = http.createServer((req, res) => {
     try { ev = JSON.parse(raw.toString('utf8')); } catch { res.writeHead(400).end(); return; }
     if (cfg.debug) log('event', JSON.stringify(ev));
     res.writeHead(202).end();
-    try {
-      const job = route(ev);
-      if (job) enqueue(job); else log('ignored', ev.event);
-    } catch (e) { log('route error', e.message); }
+    Promise.resolve().then(() => route(ev)).then((job) => { if (job) enqueue(job); else log('ignored', ev.event); }).catch((e) => log('route error', e.message));
   });
 });
 

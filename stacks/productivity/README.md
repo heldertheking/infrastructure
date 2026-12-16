@@ -44,6 +44,7 @@ A small zero-dependency Node server. Kaneo sends project webhooks to it; it star
 
 **Triggers** (Kaneo has no mention or "assigned" webhook event, so):
 - `task.comment_created` containing `@claude` or `@antigravity` runs that agent with the comment as the request.
+- `task.status_changed` from Review to Ready on a ticket assigned to an agent (done by a person) runs a rework: the agent resumes its existing branch and fixes the review feedback found on its pull request.
 - `task.assignee_changed` to one of the two agent users runs that agent on the ticket.
 
 Agents post as their own Kaneo users, with no extra tag. Comments authored by either agent user are ignored, so agents cannot re-trigger themselves or each other.
@@ -80,6 +81,19 @@ docker run -it --rm --entrypoint agy -v $APPDATA/productivity/agents/antigravity
 
 Notes: parallel sandboxes of one agent share one refresh token, so keep `MAX_CONCURRENT` low if you see auth errors. A sandboxed agent can read its own login, which is the cost of this approach.
 
+### Board flow
+
+Board: Inbox, Ready, In Progress, Review, Test, Done (column slugs in `statuses` in `config.json`).
+
+1. Assigned to an agent: the ticket moves to **In Progress** first, then the agent runs.
+2. On success the agent's branch (`ai/<agent>-<ticket#>`) is pushed, a pull request is opened if none exists (`createPullRequests`), the answer and PR link are posted, and the ticket moves to **Review**. After that only a person moves it on (Test, Done).
+3. A person moves Review back to **Ready**: the agent starts again on the same branch, reads the PR's review comments and fixes those points, then returns the ticket to Review.
+4. If a run fails or times out, the ticket goes back to the column it was in and the comment says why.
+
+Comment mentions (`@agent`) never move the ticket.
+
+The GitHub token also needs **Pull requests: read and write** for this. Add `task.status_changed` to the Kaneo webhook events.
+
 ### Re-login tickets
 
 When a sandbox run fails and its output looks like an expired or missing login (pattern `AUTH_ERR_RE` in `server.js`), the server creates a high-priority ticket "Re-login required: <agent>" assigned to `alert.assigneeId` with the fix command, and comments on the original ticket. Before creating, it looks in the alert project (`alert.projectName`) for a ticket with the same title assigned to you that is not in a done/closed/archived/cancelled column, and skips creation if one exists, so restarts and repeat failures don't duplicate it. A short in-memory flag avoids re-querying on every failure and resets after that agent's next successful run. If the lookup fails it creates the ticket anyway.
@@ -88,7 +102,7 @@ Detection is reactive: the CLIs refresh tokens themselves, so the real expiry on
 
 ### Setup
 
-1. In Kaneo: project settings > Integrations > Generic webhook, URL `http://ai-orchestration:8080/webhook`, the secret above, events `task.comment_created` and `task.assignee_changed`.
+1. In Kaneo: project settings > Integrations > Generic webhook, URL `http://ai-orchestration:8080/webhook`, the secret above, events `task.comment_created`, `task.assignee_changed` and `task.status_changed`.
 2. Add `DEBUG: "1"` to the service environment once and check the logs: Kaneo documents no field name for the new assignee in `task.assignee_changed`, so `route()` in `server.js` guesses several (`data.assigneeId`, `newAssigneeId`, ...). Adjust to what you see.
 
 ### Limits

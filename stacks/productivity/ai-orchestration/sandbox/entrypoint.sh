@@ -13,7 +13,13 @@ else
 fi
 cd /work/repo
 BASE_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-git checkout -b "$WORK_BRANCH"
+# resume the agent's earlier branch if it exists (rework / second assignment), else start a new one
+if timeout 60 git fetch --depth 50 origin "$WORK_BRANCH" 2>/dev/null; then
+  git checkout -B "$WORK_BRANCH" FETCH_HEAD
+else
+  git checkout -b "$WORK_BRANCH"
+fi
+START="$(git rev-parse HEAD)"
 
 rc=0
 T="${AGENT_TIMEOUT_SEC:-1500}"   # hard limit even if the orchestrator is gone
@@ -36,8 +42,8 @@ case "$AGENT" in
   *) echo "unknown agent $AGENT"; exit 2 ;;
 esac
 
-# push only if the agent committed something beyond the base
-if [ "$(git rev-list --count "origin/$BASE_BRANCH..HEAD")" -gt 0 ]; then
+# push only if the agent committed something new
+if [ "$(git rev-parse HEAD)" != "$START" ]; then
   timeout 120 git push origin "$WORK_BRANCH" >/tmp/push 2>&1 || { echo "push failed:"; tail -5 /tmp/push; }
 fi
 echo "----RESULT----"

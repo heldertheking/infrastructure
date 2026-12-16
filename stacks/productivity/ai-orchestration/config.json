@@ -1,6 +1,8 @@
 {
   "repoOwner": "heldertheking",
   "maxRunsPerHour": 10,
+  "createPullRequests": true,
+  "statuses": { "ready": "ready", "inProgress": "in-progress", "review": "review" },
   "projects": {},
   "alert": {
     "projectName": "infrastructure",
