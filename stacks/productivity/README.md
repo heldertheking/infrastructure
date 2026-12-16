@@ -46,7 +46,7 @@ A small zero-dependency Node server. Kaneo sends project webhooks to it; it star
 - `task.comment_created` containing `@claude` or `@antigravity` runs that agent with the comment as the request.
 - `task.assignee_changed` to one of the two agent users runs that agent on the ticket.
 
-Comments posted by the server carry the tag `[ai-orchestration]` and are ignored, so agents cannot re-trigger themselves.
+Agents post as their own Kaneo users, with no extra tag. Comments authored by either agent user are ignored, so agents cannot re-trigger themselves or each other.
 
 ### Configuration
 

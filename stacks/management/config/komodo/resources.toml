@@ -219,6 +219,8 @@ after = ["ingress"]
 server = "homelab"
 linked_repo = "infrastructure"
 run_directory = "stacks/productivity"
+# build-only service that exits by design; keeps the dashboard from showing the stack as unhealthy
+ignore_services = ["ai-sandbox"]
 file_paths = ["compose.yaml"]
 environment = """
 APPDATA=[[APPDATA]]

@@ -37,7 +37,6 @@ const cfg = {
 function pick(...names) { const o = {}; for (const n of names) if (process.env[n]) o[n] = process.env[n]; return o; }
 
 const botIds = new Set(); // Kaneo user ids of our own agent users
-const SIGNATURE_TAG = '[ai-orchestration]';
 const MENTION_RE = new RegExp(`(^|[^\\w])@(${Object.keys(cfg.agents).join('|')})\\b`, 'i');
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -157,7 +156,7 @@ async function alertRelogin(agent, sample) {
   try {
     await kaneo('POST', `/task/${cfg.alert.projectId}`, {
       title,
-      description: `The ${agent} sandbox failed with what looks like an expired or missing login.\n\n${how}\n\nLast output:\n${String(sample).slice(-800)}\n\n${SIGNATURE_TAG}`,
+      description: `The ${agent} sandbox failed with what looks like an expired or missing login.\n\n${how}\n\nLast output:\n${String(sample).slice(-800)}`,
       priority: 'high',
       status: cfg.alert.status,
       ...(cfg.alert.assigneeId ? { userId: cfg.alert.assigneeId } : {}),
@@ -165,7 +164,7 @@ async function alertRelogin(agent, sample) {
     log('re-login ticket created for', agent);
   } catch (e) { alerted.delete(agent); log('could not create re-login ticket', e.message); }
 }
-const comment = (taskId, text, agent) => kaneo('POST', `/comment/${taskId}`, { content: `${text}\n\n${SIGNATURE_TAG}`.slice(0, 10000) }, agent);
+const comment = (taskId, text, agent) => kaneo('POST', `/comment/${taskId}`, { content: text.slice(0, 10000) }, agent);
 
 // ---------- Job handling ----------
 const running = new Set();
@@ -239,7 +238,7 @@ async function handle(job) {
   const placeholder = await comment(task.id, 'I started work on this, this can take a moment.', agent).catch((e) => { log(e.message); return null; });
   const finish = async (text) => {
     if (placeholder?.id) {
-      try { await kaneo('PUT', `/comment/${placeholder.id}`, { content: `${text}\n\n${SIGNATURE_TAG}`.slice(0, 10000) }, agent); return; }
+      try { await kaneo('PUT', `/comment/${placeholder.id}`, { content: text.slice(0, 10000) }, agent); return; }
       catch (e) { log('comment edit failed, posting new one:', e.message); }
     }
     await comment(task.id, text, agent);
@@ -288,8 +287,7 @@ function route(ev) {
   const task = ev.task || {};
   if (ev.event === 'task.comment_created') {
     const text = String(ev.data?.comment || '');
-    if (text.includes(SIGNATURE_TAG)) return null;              // our own comment
-    if (botIds.has(ev.actor?.id)) return null;
+    if (botIds.has(ev.actor?.id)) return null; // comments by the agent users themselves never trigger anything
     // Kaneo renders a picked mention as <kaneo-mention id="<userId>" label="Name">; plain "@claude" works too.
     const MENTION_TAG = /<kaneo-mention([^>]*)>\s*<\/kaneo-mention>/gi;
     const attr = (attrs, k) => new RegExp(`${k}="([^"]*)"`).exec(attrs)?.[1];
