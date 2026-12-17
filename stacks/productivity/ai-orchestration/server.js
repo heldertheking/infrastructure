@@ -382,6 +382,14 @@ async function route(ev) {
     const clean = text.replace(MENTION_TAG, (_, attrs) => `@${attr(attrs, 'label') || 'user'}`);
     return { agent, trigger: 'comment', commentText: clean, actor: ev.actor?.name, task, projectId: ev.project?.id, projectName: ev.project?.name };
   }
+  if (ev.event === 'task.created') {
+    // new ticket already assigned to an agent: start it like an assignment
+    if (botIds.has(ev.actor?.id)) return null;
+    const full = await kaneo('GET', `/task/${task.id}`);
+    const agent = cfg.assignees[full.userId];
+    if (!agent || !cfg.agents[agent]) return null;
+    return { agent, trigger: 'assignment', actor: ev.actor?.name, task, projectId: ev.project?.id, projectName: ev.project?.name };
+  }
   if (ev.event === 'task.assignee_changed') {
     // exact field name for the new assignee is undocumented, so accept the likely candidates
     const d = ev.data || {};
