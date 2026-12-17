@@ -102,7 +102,7 @@ Detection is reactive: the CLIs refresh tokens themselves, so the real expiry on
 
 ### Setup
 
-1. In Kaneo: project settings > Integrations > Generic webhook, URL `http://ai-orchestration:8080/webhook`, the secret above, events `task.comment_created`, `task.assignee_changed` and `task.status_changed`.
+1. In Kaneo: project settings > Integrations > Generic webhook, URL `http://ai-orchestration:8080/webhook`, the secret above, events `task.created`, `task.comment_created`, `task.assignee_changed` and `task.status_changed`.
 2. Add `DEBUG: "1"` to the service environment once and check the logs: Kaneo documents no field name for the new assignee in `task.assignee_changed`, so `route()` in `server.js` guesses several (`data.assigneeId`, `newAssigneeId`, ...). Adjust to what you see.
 
 ### Limits
