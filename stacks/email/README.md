@@ -51,6 +51,7 @@ transport.proxyProtocolVersion = "v2"
 ## Monitoring
 
 - Grafana → **Email**: quota gauge (sent today / limit / remaining), Brevo delivered/bounced, plus Postfix relay/delivery/reject rates and problem logs from Loki.
+- Grafana alert rules (`stacks/monitoring/config/grafana/provisioning/alerting/email.yaml`): daily limit above 80%, and exporter not reporting for 15 min. Notifications go to Grafana's default contact point, so set one under Alerting → Contact points.
 - `brevo_*` metrics are scraped every 2 min by Alloy. "Today" is computed in `$TZ`; Brevo resets at midnight CET.
 - `brevo_plan_credits` is the raw value of Brevo's `/account` call; `brevo_daily_limit` comes from `EMAIL_BREVO_DAILY_LIMIT`.
 

@@ -1,0 +1,100 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: email
+    folder: Email
+    interval: 5m
+    rules:
+      - uid: brevo-daily-limit
+        title: Brevo daily send limit above 80%
+        condition: C
+        for: 0m
+        noDataState: NoData
+        execErrState: Error
+        labels:
+          severity: warning
+          stack: email
+        annotations:
+          summary: "{{ printf \"%.0f\" $values.B.Value }}% of the Brevo daily limit used"
+          description: Emails sent through Brevo today are above 80% of the configured daily limit (EMAIL_BREVO_DAILY_LIMIT, default 300). The count resets at midnight CET.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              expr: 100 * brevo_emails_sent_today / brevo_daily_limit
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 80
+              refId: C
+
+      - uid: brevo-exporter-down
+        title: Brevo exporter not reporting
+        condition: C
+        for: 15m
+        # Missing series also alerts, otherwise a dead exporter would silently disable the quota alert above
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: warning
+          stack: email
+        annotations:
+          summary: Brevo quota metrics are missing or the Brevo API call is failing
+          description: brevo_exporter_up is not 1 for 15 minutes. Check the brevo-exporter container logs and the EMAIL_BREVO_API_KEY variable.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              expr: brevo_exporter_up
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+              refId: C
