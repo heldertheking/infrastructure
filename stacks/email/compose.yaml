@@ -73,7 +73,33 @@ services:
     restart: unless-stopped
     environment:
       TZ: ${TZ}
+      DOMAIN: ${DOMAIN}
+      HOSTNAMES: smtp.${DOMAIN},mail.${DOMAIN}
+      POSTMASTER: admin
+      SECRET_KEY: ${EMAIL_MAILU_SECRET_KEY:?set EMAIL_MAILU_SECRET_KEY}
+      SUBNET: 192.168.203.0/24
+      # "mail" = manual certs for mail protocols + plain-HTTP web UI (no http->https redirect behind the tunnel)
+      TLS_FLAVOR: mail
+      WEBMAIL: snappymail
+      WEB_ADMIN: /admin
+      WEB_WEBMAIL: /webmail
+      SITENAME: Mail
+      WEBSITE: https://mail.${DOMAIN}
+      WEBDAV: none
+      ANTIVIRUS: none
+      ADMIN: "true"
+      API: "false"
       LOG_LEVEL: WARNING
+      MESSAGE_SIZE_LIMIT: "50000000"
+      PASSWORD_SCHEME: BLF-CRYPT
+      # Outbound: everything goes through Brevo
+      RELAYHOST: "[smtp-relay.brevo.com]:587"
+      RELAYUSER: ${EMAIL_BREVO_SMTP_LOGIN:?set EMAIL_BREVO_SMTP_LOGIN}
+      RELAYPASSWORD: ${EMAIL_BREVO_SMTP_KEY:?set EMAIL_BREVO_SMTP_KEY}
+      # Inbound: frpc -> 127.0.0.1:<port> sends a PROXY v2 header so Mailu sees the real sender IP (SPF, rate limits).
+      # Only the Docker bridge may speak PROXY; REAL_IP_HEADER must stay unset when PROXY_PROTOCOL is used.
+      PROXY_PROTOCOL: 25,465,587,993
+      REAL_IP_FROM: 192.168.203.0/24
     networks:
       email-net:
         ipv4_address: 192.168.203.254
