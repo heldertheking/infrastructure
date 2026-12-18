@@ -172,6 +172,31 @@
                 server: docker
                 container: docker-proxy-monitoring
 
+- Email:
+    - Mailu:
+        - Webmail:
+            icon: snappymail
+            href: "https://mail.{{HOMEPAGE_VAR_DOMAIN}}/webmail"
+            description: Webmail (SnappyMail)
+            server: docker
+            container: email-webmail
+        - Mailu Admin:
+            icon: mailu
+            href: "https://mail.{{HOMEPAGE_VAR_DOMAIN}}/admin"
+            description: Mail server administration and accounts
+            server: docker
+            container: email-front
+        - Postfix:
+            icon: postfix
+            description: SMTP, relays outbound through Brevo
+            server: docker
+            container: email-smtp
+        - Brevo Exporter:
+            icon: brevo
+            description: Brevo daily quota metrics (see Grafana, Email)
+            server: docker
+            container: brevo-exporter
+
 - Admin:
     - Server:
         - Homelab:

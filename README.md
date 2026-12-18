@@ -27,6 +27,7 @@ flowchart LR
 | [`monitoring`](stacks/monitoring/)         | Homepage, Uptime Kuma, Grafana, Loki, Prometheus, Alloy, docker-socket-proxy | [README](stacks/monitoring/README.md)     |
 | [`medialab`](stacks/medialab/)             | Jellyfin, Seerr, Prowlarr, Radarr, Sonarr, Bazarr, SABnzbd                   | [README](stacks/medialab/README.md)       |
 | [`automation`](stacks/workflow/)         | n8n, Ollama, docker-socket-proxy                                             | [README](stacks/workflow/README.md)     |
+| [`email`](stacks/email/)                   | Mailu (frp inbound, Brevo outbound), Brevo quota exporter                    | [README](stacks/email/README.md)          |
 | [`pelican`](stacks/pelican/)               | Pelican panel + wings, MariaDB, Redis                                        | [README](stacks/pelican/README.md)        |
 | [`home-assistant`](stacks/home-assistant/) | Home Assistant (host network, Bluetooth, Zigbee/Z-Wave ready)                | [README](stacks/home-assistant/README.md) |
 

@@ -202,6 +202,7 @@ TLS ends at Cloudflare. No router port is forwarded: cloudflared dials **out** t
 | `wings.$DOMAIN` | Pelican Wings | pelican |
 | `home.$DOMAIN` | Home Assistant (file route to the host, see below) | home-assistant |
 | `management.$DOMAIN` | Komodo | management |
+| `mail.$DOMAIN` | Mailu web UI + webmail (`smtp.$DOMAIN` is **not** routed here: it points at the Oracle VPS for SMTP/IMAP via frp) | email |
 
 ## 4. Observability pipeline
 

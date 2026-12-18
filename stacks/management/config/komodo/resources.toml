@@ -250,6 +250,38 @@ webhook_enabled = true
 poll_for_updates = true
 auto_update = true
 
+[[stack]]
+name = "email"
+description = "Mailu mail server (inbound via frp, outbound via Brevo) and Brevo quota exporter."
+tags = ["apps"]
+deploy = true
+after = ["ingress", "monitoring"]
+
+[stack.config]
+server = "homelab"
+linked_repo = "infrastructure"
+run_directory = "stacks/email"
+file_paths = ["compose.yaml"]
+environment = """
+APPDATA=[[APPDATA]]
+STORAGE=[[STORAGE]]
+LOGGING=[[LOGGING]]
+BACKUPS=[[BACKUPS]]
+TZ=[[TZ]]
+DOMAIN=[[DOMAIN]]
+TAILSCALE_IP=[[TAILSCALE_IP]]
+
+EMAIL_MAILU_SECRET_KEY=[[EMAIL_MAILU_SECRET_KEY]]
+EMAIL_BREVO_SMTP_LOGIN=[[EMAIL_BREVO_SMTP_LOGIN]]
+EMAIL_BREVO_SMTP_KEY=[[EMAIL_BREVO_SMTP_KEY]]
+EMAIL_BREVO_API_KEY=[[EMAIL_BREVO_API_KEY]]
+EMAIL_CERTS_CLOUDFLARE_TOKEN=[[EMAIL_CERTS_CLOUDFLARE_TOKEN]]
+EMAIL_CERTS_ACME_EMAIL=[[EMAIL_CERTS_ACME_EMAIL]]
+"""
+webhook_enabled = true
+poll_for_updates = true
+auto_update = true
+
 [resource_sync.config]
 repo = "heldertheking/infrastructure"
 branch = "master"

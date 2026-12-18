@@ -90,3 +90,10 @@ prometheus.scrape "medialab" {
     scrape_interval = "45s"
     forward_to = [prometheus.remote_write.default.receiver]
 }
+
+prometheus.scrape "brevo" {
+    job_name        = "brevo"
+    targets         = [{"__address__" = "brevo-exporter:9720"}]
+    scrape_interval = "2m"
+    forward_to      = [prometheus.remote_write.default.receiver]
+}
